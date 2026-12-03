@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>P15 價格貼紙快印</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+    .sticker-surface {
+      background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.14) 1px, transparent 0);
+      background-size: 14px 14px;
+    }
+    .keypad-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col items-center justify-start p-3 sm:p-5">
+
+  <div class="w-full max-w-md flex flex-col gap-3.5 pb-6">
+    <!-- Top Header & BLE Connection -->
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200/80 px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="printer" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold text-slate-900 leading-tight truncate">P15 價格貼紙快印</h1>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
+            <span id="statusText" class="text-xs font-medium text-slate-500 truncate">尚未連線藍牙印表機</span>
+          </div>
+        </div>
+      </div>
+      <button id="connectBtn" type="button"
+        class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 active:scale-95 transition">
+        <i data-lucide="bluetooth" class="w-4 h-4"></i>
+        <span id="connectBtnLabel">連線 P15</span>
+      </button>
+    </header>
+
+    <!-- Environment Warning Banner (shown only if Web Bluetooth / HTTPS unavailable) -->
+    <div id="bleWarning" class="hidden bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs text-amber-900 leading-relaxed">
+      <div class="font-bold flex items-center gap-1.5 mb-1">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+        <span>無法直接啟用網頁藍牙</span>
+      </div>
+      <p id="bleWarningMsg">請使用 Android 手機的 Chrome 瀏覽器，並透過 HTTPS 網址開啟此頁面，才能搜尋並連線藍牙標籤機。</p>
+    </div>
+
+    <!-- Live 12x30mm Sticker Preview -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+      <div class="flex items-center justify-between mb-2.5">
+        <span class="text-xs font-semibold text-slate-500 tracking-wide">貼紙即時預覽（12 × 30 mm）</span>
+        <div class="flex items-center gap-1.5">
+          <button id="feedBtn" type="button"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 active:scale-95 transition">
+            <i data-lucide="arrow-up-from-line" class="w-3.5 h-3.5"></i>
+            <span>走紙</span>
+          </button>
+          <button id="settingsToggleBtn" type="button"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 active:scale-95 transition">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+            <span>設定</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Label Canvas Container -->
+      <div class="sticker-surface rounded-xl border border-dashed border-slate-300 py-5 px-4 flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-md border border-slate-200 p-1.5 w-full max-w-[300px]">
+          <canvas id="labelCanvas" width="240" height="96" class="w-full h-auto block rounded"></canvas>
+        </div>
+      </div>
+
+      <!-- Collapsible Settings -->
+      <div id="settingsPanel" class="hidden mt-3.5 pt-3.5 border-t border-slate-100 grid grid-cols-2 gap-2.5 text-xs">
+        <label class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 cursor-pointer">
+          <span class="font-medium text-slate-700">千分位逗號</span>
+          <input id="commaToggle" type="checkbox" checked class="w-4 h-4 accent-blue-600 rounded" />
+        </label>
+        <label class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 cursor-pointer">
+          <span class="font-medium text-slate-700">旋轉 180°</span>
+          <input id="flipToggle" type="checkbox" class="w-4 h-4 accent-blue-600 rounded" />
+        </label>
+        <div class="bg-slate-50 rounded-xl px-3 py-2 flex items-center justify-between">
+          <span class="font-medium text-slate-700">列印濃度</span>
+          <select id="densitySelect" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800">
+            <option value="1">淡 (1)</option>
+            <option value="2">標準 (2)</option>
+            <option value="3" selected>深 (3)</option>
+          </select>
+        </div>
+        <div class="bg-slate-50 rounded-xl px-3 py-2 flex items-center justify-between">
+          <span class="font-medium text-slate-700">字體大小</span>
+          <select id="fontScaleSelect" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800">
+            <option value="0.85">適中</option>
+            <option value="1" selected>最大</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Price Input & Copies -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
+      <div class="flex items-center gap-2">
+        <div class="flex-1 bg-slate-50 border-2 border-slate-200 focus-within:border-blue-600 rounded-xl px-3.5 py-2.5 flex items-center gap-1.5 transition">
+          <span class="text-2xl font-extrabold text-slate-400 select-none">$</span>
+          <input id="priceInput" type="text" inputmode="numeric" value="1280" placeholder="輸入金額"
+            class="w-full bg-transparent text-3xl font-extrabold text-slate-900 tracking-tight outline-none" />
+        </div>
+        <button id="clearBtn" type="button" aria-label="清除金額"
+          class="px-3.5 py-3.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 active:scale-95 transition font-semibold text-sm">
+          清除
+        </button>
+      </div>
+
+      <!-- Copies Stepper + Quick Presets -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs font-semibold text-slate-500 mr-1">張數</span>
+          <button type="button" data-copy-preset="1" class="copy-preset px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">1</button>
+          <button type="button" data-copy-preset="2" class="copy-preset px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">2</button>
+          <button type="button" data-copy-preset="5" class="copy-preset px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">5</button>
+          <button type="button" data-copy-preset="10" class="copy-preset px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">10</button>
+        </div>
+        <div class="flex items-center bg-slate-100 rounded-xl p-1">
+          <button id="minusCopyBtn" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">−</button>
+          <span id="copyCountDisplay" class="w-10 text-center text-sm font-extrabold text-slate-900">1</span>
+          <button id="plusCopyBtn" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">+</button>
+        </div>
+      </div>
+
+      <!-- Built-in Numeric Keypad -->
+      <div class="grid grid-cols-3 gap-2 pt-1">
+        <button type="button" data-key="1" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">1</button>
+        <button type="button" data-key="2" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">2</button>
+        <button type="button" data-key="3" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">3</button>
+        <button type="button" data-key="4" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">4</button>
+        <button type="button" data-key="5" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">5</button>
+        <button type="button" data-key="6" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">6</button>
+        <button type="button" data-key="7" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">7</button>
+        <button type="button" data-key="8" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">8</button>
+        <button type="button" data-key="9" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">9</button>
+        <button type="button" data-key="00" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-lg font-bold text-slate-700">00</button>
+        <button type="button" data-key="0" class="keypad-btn py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xl font-bold text-slate-800">0</button>
+        <button id="backspaceBtn" type="button" aria-label="退格" class="keypad-btn py-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 flex items-center justify-center text-slate-700">
+          <i data-lucide="delete" class="w-6 h-6"></i>
+        </button>
+      </div>
+
+      <!-- Primary Print Button -->
+      <button id="printBtn" type="button"
+        class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white font-bold text-base shadow-sm flex items-center justify-center gap-2 active:scale-[0.99] transition mt-1">
+        <i data-lucide="printer" class="w-5 h-5"></i>
+        <span id="printBtnLabel">列印貼紙 (1 張)</span>
+      </button>
+    </section>
+
+    <!-- Recent Prices -->
+    <section id="historySection" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 px-4 py-3">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-semibold text-slate-500">最近列印金額</span>
+        <button id="clearHistoryBtn" type="button" class="text-xs text-slate-400 hover:text-slate-600">清空</button>
+      </div>
+      <div id="historyList" class="flex flex-wrap gap-1.5"></div>
+    </section>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg max-w-[90vw] text-center"></div>
+
+  <script>
+    // P15 BLE GATT UUIDs (Marklife / L11 Protocol)
+    const PRIMARY_SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
+    const RX_CHAR_UUID = '0000ff01-0000-1000-8000-00805f9b34fb';
+    const TX_CHAR_UUID = '0000ff02-0000-1000-8000-00805f9b34fb';
+    const CX_CHAR_UUID = '0000ff03-0000-1000-8000-00805f9b34fb';
+
+    const ALT_SERVICE_UUID = '49535343-fe7d-4ae5-8fa9-9fafd205e455';
+    const ALT_RX_UUID = '49535343-1e4d-4bd9-ba61-23c647249616';
+    const ALT_TX_UUID = '49535343-8841-43f4-a8d4-ecbe34729bb3';
+
+    // Label dimensions: 12mm x 30mm at 203 DPI (8 dots/mm) -> 96px x 240px
+    const PRINTHEAD_WIDTH_PX = 96;  // 12mm * 8 = 96px (12 bytes per row)
+    const LABEL_LENGTH_PX = 240;    // 30mm * 8 = 240px
+
+    const state = {
+      price: '1280',
+      copies: 1,
+      useComma: true,
+      flip180: false,
+      density: 3,
+      fontScale: 1,
+      isPrinting: false,
+      history: [],
+      device: null,
+      txChar: null,
+      rxChar: null,
+      cxChar: null,
+      credits: 4,
+      packetSize: 95,
+      printAckResolve: null
+    };
+
+    const el = {
+      connectBtn: document.getElementById('connectBtn'),
+      connectBtnLabel: document.getElementById('connectBtnLabel'),
+      statusDot: document.getElementById('statusDot'),
+      statusText: document.getElementById('statusText'),
+      bleWarning: document.getElementById('bleWarning'),
+      bleWarningMsg: document.getElementById('bleWarningMsg'),
+      labelCanvas: document.getElementById('labelCanvas'),
+      feedBtn: document.getElementById('feedBtn'),
+      settingsToggleBtn: document.getElementById('settingsToggleBtn'),
+      settingsPanel: document.getElementById('settingsPanel'),
+      commaToggle: document.getElementById('commaToggle'),
+      flipToggle: document.getElementById('flipToggle'),
+      densitySelect: document.getElementById('densitySelect'),
+      fontScaleSelect: document.getElementById('fontScaleSelect'),
+      priceInput: document.getElementById('priceInput'),
+      clearBtn: document.getElementById('clearBtn'),
+      minusCopyBtn: document.getElementById('minusCopyBtn'),
+      plusCopyBtn: document.getElementById('plusCopyBtn'),
+      copyCountDisplay: document.getElementById('copyCountDisplay'),
+      backspaceBtn: document.getElementById('backspaceBtn'),
+      printBtn: document.getElementById('printBtn'),
+      printBtnLabel: document.getElementById('printBtnLabel'),
+      historySection: document.getElementById('historySection'),
+      historyList: document.getElementById('historyList'),
+      clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+      toast: document.getElementById('toast')
+    };
+
+    let toastTimer = null;
+    function showToast(msg, duration = 2600) {
+      el.toast.textContent = msg;
+      el.toast.classList.remove('opacity-0');
+      el.toast.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toast.classList.remove('opacity-100');
+        el.toast.classList.add('opacity-0');
+      }, duration);
+    }
+
+    function loadSavedState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('p15_price_app_v1') || '{}');
+        if (Array.isArray(saved.history)) state.history = saved.history;
+        if (typeof saved.useComma === 'boolean') state.useComma = saved.useComma;
+        if (typeof saved.flip180 === 'boolean') state.flip180 = saved.flip180;
+        if (saved.density) state.density = Number(saved.density);
+        if (saved.fontScale) state.fontScale = Number(saved.fontScale);
+      } catch (e) {}
+      el.commaToggle.checked = state.useComma;
+      el.flipToggle.checked = state.flip180;
+      el.densitySelect.value = String(state.density);
+      el.fontScaleSelect.value = String(state.fontScale);
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem('p15_price_app_v1', JSON.stringify({
+          history: state.history,
+          useComma: state.useComma,
+          flip180: state.flip180,
+          density: state.density,
+          fontScale: state.fontScale
+        }));
+      } catch (e) {}
+    }
+
+    function formatPriceText(raw) {
+      const cleaned = String(raw || '').replace(/[^\d]/g, '');
+      if (!cleaned) return '$0';
+      if (!state.useComma) return '$' + cleaned;
+      return '$' + Number(cleaned).toLocaleString('en-US');
+    }
+
+    function renderLabelPreview() {
+      const canvas = el.labelCanvas;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const text = formatPriceText(state.price);
+      ctx.save();
+      if (state.flip180) {
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(Math.PI);
+        ctx.translate(-canvas.width / 2, -canvas.height / 2);
+      }
+
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Fit text cleanly inside 240x96 with safe margins
+      const maxW = canvas.width - 20;
+      let fontSize = Math.round(62 * state.fontScale);
+      ctx.font = `800 ${fontSize}px Inter, "Noto Sans TC", Arial, sans-serif`;
+      while (ctx.measureText(text).width > maxW && fontSize > 22) {
+        fontSize -= 2;
+        ctx.font = `800 ${fontSize}px Inter, "Noto Sans TC", Arial, sans-serif`;
+      }
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+      ctx.restore();
+    }
+
+    // Rotate landscape preview (240x96) 90 deg clockwise into 96x240 1-bit MSB raster buffer
+    function encodeBitmapForP15() {
+      const srcCanvas = el.labelCanvas;
+      const rotCanvas = document.createElement('canvas');
+      rotCanvas.width = PRINTHEAD_WIDTH_PX;   // 96
+      rotCanvas.height = LABEL_LENGTH_PX;   // 240
+      const rCtx = rotCanvas.getContext('2d');
+      rCtx.fillStyle = '#ffffff';
+      rCtx.fillRect(0, 0, rotCanvas.width, rotCanvas.height);
+      rCtx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+      rCtx.rotate(Math.PI / 2);
+      rCtx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+
+      const imgData = rCtx.getImageData(0, 0, rotCanvas.width, rotCanvas.height).data;
+      const bytesPerRow = Math.ceil(PRINTHEAD_WIDTH_PX / 8); // 12
+      const buffer = new Uint8Array(bytesPerRow * LABEL_LENGTH_PX);
+
+      for (let y = 0; y < LABEL_LENGTH_PX; y++) {
+        for (let x = 0; x < PRINTHEAD_WIDTH_PX; x++) {
+          const idx = (y * PRINTHEAD_WIDTH_PX + x) * 4;
+          const gray = imgData[idx] * 0.299 + imgData[idx + 1] * 0.587 + imgData[idx + 2] * 0.114;
+          if (gray < 140) {
+            buffer[y * bytesPerRow + (x >> 3)] |= (0x80 >> (x & 7));
+          }
+        }
+      }
+      return { bytesPerRow, height: LABEL_LENGTH_PX, data: buffer };
+    }
+
+    function updateCopiesUI() {
+      el.copyCountDisplay.textContent = String(state.copies);
+      el.printBtnLabel.textContent = state.isPrinting
+        ? el.printBtnLabel.textContent
+        : `列印貼紙 (${state.copies} 張)`;
+
+      document.querySelectorAll('.copy-preset').forEach(btn => {
+        const val = Number(btn.dataset.copyPreset);
+        if (val === state.copies) {
+          btn.className = 'copy-preset px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200';
+        } else {
+          btn.className = 'copy-preset px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700';
+        }
+      });
+    }
+
+    function renderHistory() {
+      el.historyList.innerHTML = '';
+      if (state.history.length === 0) {
+        el.historyList.innerHTML = '<span class="text-xs text-slate-400">尚無列印紀錄</span>';
+        return;
+      }
+      state.history.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-xs font-bold text-slate-800 transition';
+        btn.textContent = formatPriceText(item);
+        btn.addEventListener('click', () => {
+          state.price = item;
+          el.priceInput.value = item;
+          renderLabelPreview();
+        });
+        el.historyList.appendChild(btn);
+      });
+    }
+
+    function pushHistory(priceVal) {
+      const cleaned = String(priceVal || '').replace(/[^\d]/g, '');
+      if (!cleaned) return;
+      state.history = [cleaned, ...state.history.filter(x => x !== cleaned)].slice(0, 8);
+      saveState();
+      renderHistory();
+    }
+
+    function setConnectionUI(connected, name = '') {
+      if (connected) {
+        el.statusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        el.statusText.textContent = `已連線：${name || 'P15'}`;
+        el.connectBtn.className = 'shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 active:scale-95 transition';
+        el.connectBtnLabel.textContent = '中斷連線';
+      } else {
+        el.statusDot.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0';
+        el.statusText.textContent = '尚未連線藍牙印表機';
+        el.connectBtn.className = 'shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 active:scale-95 transition';
+        el.connectBtnLabel.textContent = '連線 P15';
+      }
+    }
+
+    function handleRxNotification(event) {
+      const value = event.target.value;
+      if (!value || value.byteLength === 0) return;
+      const b0 = value.getUint8(0);
+      if (b0 === 0xFF && value.byteLength >= 2) {
+        const code = value.getUint8(1);
+        const statusMap = {
+          0x01: '印表機缺紙，請放入標籤紙',
+          0x02: '印表機上蓋未關緊',
+          0x03: '印字頭過熱，請稍候再印',
+          0x04: '印表機電量過低，請充電',
+          0x05: '上蓋已關閉'
+        };
+        if (statusMap[code]) showToast(statusMap[code]);
+      } else if (b0 === 0xAA || b0 === 0x4F || b0 === 0x4B) {
+        if (state.printAckResolve) {
+          state.printAckResolve(true);
+          state.printAckResolve = null;
+        }
+      }
+    }
+
+    function handleCxNotification(event) {
+      const value = event.target.value;
+      if (!value || value.byteLength < 2) return;
+      const cmd = value.getUint8(0);
+      if (cmd === 0x01) {
+        state.credits += value.getUint8(1);
+      } else if (cmd === 0x02 && value.byteLength >= 3) {
+        const mtu = (value.getUint8(2) << 8) | value.getUint8(1);
+        if (mtu > 20) {
+          const prefix = state.device?.name || '';
+          state.packetSize = prefix.startsWith('P15_') ? 95 : Math.min(mtu - 3, 237);
+        }
+      }
+    }
+
+    async function connectPrinter() {
+      if (state.device && state.device.gatt.connected) {
+        state.device.gatt.disconnect();
+        setConnectionUI(false);
+        showToast('已中斷藍牙連線');
+        return;
+      }
+
+      if (!navigator.bluetooth) {
+        el.bleWarning.classList.remove('hidden');
+        showToast('此瀏覽器不支援 Web Bluetooth');
+        return;
+      }
+
+      try {
+        showToast('正在搜尋 P15 藍牙裝置...');
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: 'P15' }],
+          optionalServices: [PRIMARY_SERVICE_UUID, ALT_SERVICE_UUID]
+        });
+
+        device.addEventListener('gattserverdisconnected', () => {
+          state.txChar = null;
+          state.rxChar = null;
+          state.cxChar = null;
+          setConnectionUI(false);
+          showToast('藍牙連線已中斷');
+        });
+
+        const server = await device.gatt.connect();
+        let service;
+        let isAlt = false;
+        try {
+          service = await server.getPrimaryService(PRIMARY_SERVICE_UUID);
+        } catch (err) {
+          service = await server.getPrimaryService(ALT_SERVICE_UUID);
+          isAlt = true;
+        }
+
+        const rxChar = await service.getCharacteristic(isAlt ? ALT_RX_UUID : RX_CHAR_UUID);
+        const txChar = await service.getCharacteristic(isAlt ? ALT_TX_UUID : TX_CHAR_UUID);
+        let cxChar = null;
+        if (!isAlt) {
+          try {
+            cxChar = await service.getCharacteristic(CX_CHAR_UUID);
+            // Attach listener first so the printer's initial credit grant [0x01, 0x04] is not missed
+            cxChar.addEventListener('characteristicvaluechanged', handleCxNotification);
+            await cxChar.startNotifications();
+          } catch (e) {}
+        }
+
+        rxChar.addEventListener('characteristicvaluechanged', handleRxNotification);
+        await rxChar.startNotifications();
+
+        state.credits = 4;
+        state.device = device;
+        state.rxChar = rxChar;
+        state.txChar = txChar;
+        state.cxChar = cxChar;
+        state.packetSize = 95;
+
+        setConnectionUI(true, device.name || 'P15');
+        showToast(`已成功連線 ${device.name || 'P15'}`);
+      } catch (err) {
+        if (err.name !== 'NotFoundError') {
+          showToast('連線失敗：' + (err.message || '請確認藍牙已開啟'));
+        }
+      }
+    }
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    async function sendBytes(bytes) {
+      if (!state.txChar) throw new Error('尚未連線印表機');
+      let offset = 0;
+      while (offset < bytes.length) {
+        let waited = 0;
+        while (state.credits <= 0 && waited < 1000) {
+          await sleep(20);
+          waited += 20;
+        }
+        if (state.credits <= 0) state.credits = 1;
+
+        const chunk = bytes.slice(offset, offset + state.packetSize);
+        if (state.txChar.properties.writeWithoutResponse && state.txChar.writeValueWithoutResponse) {
+          await state.txChar.writeValueWithoutResponse(chunk);
+        } else {
+          await state.txChar.writeValue(chunk);
+        }
+        state.credits = Math.max(0, state.credits - 1);
+        offset += chunk.length;
+        await sleep(30);
+      }
+    }
+
+    function waitForPrintAck(timeoutMs = 5000) {
+      return new Promise(resolve => {
+        state.printAckResolve = resolve;
+        setTimeout(() => {
+          if (state.printAckResolve) {
+            state.printAckResolve = null;
+            resolve(false);
+          }
+        }, timeoutMs);
+      });
+    }
+
+    async function feedPaper() {
+      if (!state.txChar) {
+        showToast('請先連線 P15 藍牙印表機');
+        return;
+      }
+      try {
+        await sendBytes(new Uint8Array([0x1D, 0x0C]));
+        showToast('已送出走紙定位指令');
+      } catch (e) {
+        showToast('走紙失敗：' + e.message);
+      }
+    }
+
+    async function printStickers() {
+      if (state.isPrinting) return;
+      if (!state.price || !/\d/.test(state.price)) {
+        showToast('請先輸入要列印的價格');
+        return;
+      }
+      if (!state.txChar) {
+        showToast('請先點右上角「連線 P15」配對印表機');
+        return;
+      }
+
+      state.isPrinting = true;
+      el.printBtn.disabled = true;
+
+      try {
+        const { bytesPerRow, height, data } = encodeBitmapForP15();
+        const wl = bytesPerRow & 0xFF;
+        const wh = (bytesPerRow >> 8) & 0xFF;
+        const hl = height & 0xFF;
+        const hh = (height >> 8) & 0xFF;
+
+        const densityCmd = new Uint8Array([0x1F, 0x70, 0x02, state.density]);
+        const wakeupCmd = new Uint8Array(15);
+        const enableCmd = new Uint8Array([0x10, 0xFF, 0xF1, 0x02]);
+        const bitmapHeader = new Uint8Array([0x1D, 0x76, 0x30, 0x00, wl, wh, hl, hh]);
+        const gapCmd = new Uint8Array([0x1D, 0x0C]);
+        const stopCmd = new Uint8Array([0x10, 0xFF, 0xF1, 0x45]);
+
+        for (let i = 1; i <= state.copies; i++) {
+          el.printBtnLabel.textContent = `列印中 (${i} / ${state.copies})...`;
+          const job = new Uint8Array(
+            densityCmd.length + wakeupCmd.length + enableCmd.length +
+            bitmapHeader.length + data.length + gapCmd.length + stopCmd.length
+          );
+          let pos = 0;
+          [densityCmd, wakeupCmd, enableCmd, bitmapHeader, data, gapCmd, stopCmd].forEach(part => {
+            job.set(part, pos);
+            pos += part.length;
+          });
+
+          const ackPromise = waitForPrintAck(4500);
+          await sendBytes(job);
+          await ackPromise;
+          if (i < state.copies) await sleep(250);
+        }
+
+        pushHistory(state.price);
+        showToast(`已完成列印 ${state.copies} 張（${formatPriceText(state.price)}）`);
+      } catch (err) {
+        showToast('列印過程發生錯誤：' + (err.message || '請重試'));
+      } finally {
+        state.isPrinting = false;
+        el.printBtn.disabled = false;
+        updateCopiesUI();
+      }
+    }
+
+    // Event bindings
+    el.connectBtn.addEventListener('click', connectPrinter);
+    el.feedBtn.addEventListener('click', feedPaper);
+    el.printBtn.addEventListener('click', printStickers);
+
+    el.settingsToggleBtn.addEventListener('click', () => {
+      el.settingsPanel.classList.toggle('hidden');
+    });
+
+    el.commaToggle.addEventListener('change', () => {
+      state.useComma = el.commaToggle.checked;
+      saveState();
+      renderLabelPreview();
+      renderHistory();
+    });
+
+    el.flipToggle.addEventListener('change', () => {
+      state.flip180 = el.flipToggle.checked;
+      saveState();
+      renderLabelPreview();
+    });
+
+    el.densitySelect.addEventListener('change', () => {
+      state.density = Number(el.densitySelect.value);
+      saveState();
+    });
+
+    el.fontScaleSelect.addEventListener('change', () => {
+      state.fontScale = Number(el.fontScaleSelect.value);
+      saveState();
+      renderLabelPreview();
+    });
+
+    el.priceInput.addEventListener('input', () => {
+      const cleaned = el.priceInput.value.replace(/[^\d]/g, '').slice(0, 7);
+      state.price = cleaned;
+      el.priceInput.value = cleaned;
+      renderLabelPreview();
+    });
+
+    el.clearBtn.addEventListener('click', () => {
+      state.price = '';
+      el.priceInput.value = '';
+      renderLabelPreview();
+    });
+
+    el.backspaceBtn.addEventListener('click', () => {
+      state.price = state.price.slice(0, -1);
+      el.priceInput.value = state.price;
+      renderLabelPreview();
+    });
+
+    document.querySelectorAll('[data-key]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.price.length >= 7) return;
+        const next = (state.price + btn.dataset.key).slice(0, 7);
+        state.price = next.replace(/^0+(?=\d)/, '');
+        el.priceInput.value = state.price;
+        renderLabelPreview();
+      });
+    });
+
+    el.minusCopyBtn.addEventListener('click', () => {
+      if (state.copies > 1) {
+        state.copies--;
+        updateCopiesUI();
+      }
+    });
+
+    el.plusCopyBtn.addEventListener('click', () => {
+      if (state.copies < 99) {
+        state.copies++;
+        updateCopiesUI();
+      }
+    });
+
+    document.querySelectorAll('.copy-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.copies = Number(btn.dataset.copyPreset);
+        updateCopiesUI();
+      });
+    });
+
+    el.clearHistoryBtn.addEventListener('click', () => {
+      state.history = [];
+      saveState();
+      renderHistory();
+    });
+
+    // Init
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      if (!navigator.bluetooth || !window.isSecureContext) {
+        el.bleWarning.classList.remove('hidden');
+      }
+      loadSavedState();
+      renderLabelPreview();
+      updateCopiesUI();
+      renderHistory();
+      // Redraw once the web font has loaded so the preview and printed label use the same glyphs
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('800 62px Inter').then(renderLabelPreview).catch(() => {});
+      }
+    });
+  </script>
+</body>
+</html>
