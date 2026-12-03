@@ -197,18 +197,9 @@
             <div class="text-xs font-semibold text-slate-500">商品資料庫</div>
             <div id="dbStatus" class="text-sm font-bold text-slate-800 truncate">尚未設定</div>
           </div>
-          <button id="sheetSettingsBtn" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 active:scale-95 transition">
-            <i data-lucide="settings" class="w-4 h-4"></i><span>連線設定</span>
-          </button>
         </div>
         <div id="deviceWarning" class="hidden text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
           這台裝置還沒在店面知識系統登記，無法查詢商品。請先到 <a href="../knowledge/" class="underline font-semibold">店面知識系統</a> 輸入裝置碼登記，再回到這個頁面。
-        </div>
-        <div id="sheetPanel" class="hidden flex flex-col gap-2 bg-slate-50 rounded-xl p-3 text-xs">
-          <div class="text-slate-600 leading-relaxed">貼上商品試算表 Apps Script 部署後的網址（…/exec）。裝置驗證會自動沿用店面知識系統的登記，不用另外輸入密碼。</div>
-          <input id="sheetUrlInput" type="url" placeholder="https://script.google.com/macros/s/…/exec"
-            class="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-xs outline-none focus:border-blue-600" />
-          <button id="sheetSaveBtn" type="button" class="py-2 rounded-lg bg-slate-900 text-white font-semibold">儲存並測試連線</button>
         </div>
       </section>
 
@@ -233,26 +224,17 @@
             <dt class="text-slate-500 text-xs pt-0.5">顏色</dt><dd id="fColor" class="col-span-2 font-semibold break-all"></dd>
             <dt class="text-slate-500 text-xs pt-0.5">尺寸</dt><dd id="fSize" class="col-span-2 font-semibold break-all"></dd>
             <dt class="text-slate-500 text-xs pt-0.5">價格</dt><dd id="fPrice" class="col-span-2 font-extrabold"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">存貨本頁碼</dt><dd id="fPage" class="col-span-2 font-semibold"></dd>
           </dl>
-          <label class="flex flex-col gap-1">
-            <span class="text-xs font-semibold text-slate-500">存貨本頁碼</span>
-            <input id="pageInput" type="text" inputmode="numeric" placeholder="例如 E07"
-              class="w-full min-w-0 bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-xl px-3 py-2 text-lg font-bold outline-none" />
-          </label>
         </div>
       </section>
 
       <!-- Shelf label template + preview -->
       <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
-        <div class="text-xs font-semibold text-slate-500">上架貼紙預覽（上方小字給店員看，下方 2/3 為價格）</div>
         <div class="sticker-surface rounded-xl border border-dashed border-slate-300 py-5 px-4 flex items-center justify-center">
           <div class="bg-white rounded-lg shadow-md border border-slate-200 p-1.5 w-full max-w-[300px]">
             <canvas id="shelfCanvas" width="240" height="96" class="w-full h-auto block rounded"></canvas>
           </div>
-        </div>
-        <div>
-          <div class="text-xs font-semibold text-slate-500 mb-1.5">小字要印哪些資訊（點選切換，數字為排列順序）</div>
-          <div id="fieldPicker" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-semibold text-slate-500">張數</span>
@@ -816,31 +798,20 @@
 
     // ===================== Shelf (上架) Tab =====================
     // Product lookup goes through a Google Apps Script web app bound to the product sheet.
-    // Paste its …/exec URL here once so every shop device works without setup;
-    // the 連線設定 panel can override it per device.
     const DEFAULT_SHEET_API = 'https://script.google.com/macros/s/AKfycbwPYSiRAY8FqdiqiB-Ce7CtkEa_7ux-Yfn6Zt4Ohri0tHx1BVMPk3djP9kYi8kFoSYcFA/exec';
 
-    const SHELF_FIELDS_KEY = 'p15_shelf_fields_v1';
-    const SHEET_KEY = 'p15_sheet_conn_v1';
     const TAB_KEY = 'p15_active_tab_v1';
     // Written by 店面知識系統 (same origin: kuohankp-source.github.io) when a device registers
     const KNOWLEDGE_DEVICE_TOKEN_KEY = 'sanada_device_token';
     const KNOWLEDGE_DEVICE_INFO_KEY = 'sanada_device_info';
 
-    // Small-print fields the clerk can choose for the top third of the shelf label
-    const SMALL_FIELDS = [
-      { key: 'page', label: '頁碼', get: (it, page) => /^\d+$/.test(page) ? 'P' + page : page },
-      { key: 'name3', label: '品名(前3字)', get: it => Array.from(String(it.name || '')).slice(0, 3).join('') },
-      { key: 'color3', label: '顏色(前3字)', get: it => Array.from(String(it.color || '')).slice(0, 3).join('') },
-      { key: 'brand', label: '廠牌', get: it => it.brand || '' },
-      { key: 'model', label: '型號', get: it => it.model || '' },
-      { key: 'size', label: '尺寸', get: it => it.size && it.size !== '一般' ? it.size : '' },
-      { key: 'sku', label: 'SKU', get: it => it.sku || '' }
-    ];
-    const DEFAULT_SMALL_FIELDS = ['page', 'name3', 'color3'];
+    // Fixed small print on the top third of the shelf label: page, first 3 chars of name and colour
+    const first3 = v => Array.from(String(v || '')).slice(0, 3).join('');
+    function smallText(it) {
+      return [String(it.page || '').trim(), first3(it.name), first3(it.color)].filter(Boolean).join('  ');
+    }
 
     const shelf = {
-      fields: DEFAULT_SMALL_FIELDS.slice(),
       item: null,
       copies: 1,
       url: DEFAULT_SHEET_API,
@@ -900,35 +871,10 @@
       return json;
     }
 
-    async function saveSheetSettings() {
-      const url = el.sheetUrlInput.value.trim();
-      if (url && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
-        showToast('網址格式不對，應該是 https://script.google.com/…/exec', 4000);
-        return;
-      }
-      shelf.url = url || DEFAULT_SHEET_API;
-      saveJSON(SHEET_KEY, { url });
-      renderDbStatus();
-      if (!shelf.url) return;
-      if (!deviceToken()) { showToast('這台裝置還沒在店面知識系統登記'); return; }
-      try {
-        el.dbStatus.textContent = '連線測試中…';
-        const r = await sheetCall({ action: 'ping' });
-        el.sheetPanel.classList.add('hidden');
-        showToast(`已連上試算表，共 ${r.count} 筆商品`);
-      } catch (e) {
-        showToast('連線失敗：' + (e.message || '請確認網址'), 4500);
-      } finally {
-        renderDbStatus();
-      }
-    }
-
     function renderDbStatus() {
       const hasToken = !!deviceToken();
       el.deviceWarning.classList.toggle('hidden', hasToken);
-      if (!shelf.url) {
-        el.dbStatus.textContent = '尚未設定試算表網址';
-      } else if (!hasToken) {
+      if (!hasToken) {
         el.dbStatus.textContent = '裝置未登記';
       } else {
         const label = deviceLabel();
@@ -947,19 +893,12 @@
       shelf.item = it;
       el.skuMatches.classList.add('hidden');
       el.skuMatches.innerHTML = '';
-      // Inventory-book page comes from the sheet; the clerk can still overwrite it
-      el.pageInput.value = String(it.page || '').trim().toUpperCase().slice(0, 6);
       renderItem();
     }
 
     async function searchSku() {
       const q = el.skuInput.value.trim();
       if (!q || shelf.busy) return;
-      if (!shelf.url) {
-        el.sheetPanel.classList.remove('hidden');
-        showToast('請先在「連線設定」貼上試算表網址');
-        return;
-      }
       if (!deviceToken()) {
         el.deviceWarning.classList.remove('hidden');
         showToast('這台裝置還沒在店面知識系統登記');
@@ -1020,29 +959,9 @@
         el.fName.textContent = it.name || '—';
         el.fColor.textContent = it.color || '—';
         el.fPrice.textContent = it.price ? formatPriceText(it.price) : '—';
+        el.fPage.textContent = it.page || '—';
       }
       renderShelfPreview();
-    }
-
-    function renderFieldPicker() {
-      el.fieldPicker.innerHTML = '';
-      SMALL_FIELDS.forEach(f => {
-        const idx = shelf.fields.indexOf(f.key);
-        const on = idx >= 0;
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = on
-          ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200'
-          : 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-transparent';
-        b.textContent = on ? `${idx + 1}. ${f.label}` : f.label;
-        b.addEventListener('click', () => {
-          shelf.fields = on ? shelf.fields.filter(k => k !== f.key) : [...shelf.fields, f.key];
-          saveJSON(SHELF_FIELDS_KEY, shelf.fields);
-          renderFieldPicker();
-          renderShelfPreview();
-        });
-        el.fieldPicker.appendChild(b);
-      });
     }
 
     function fitFont(ctx, text, maxW, start, min, weight, family) {
@@ -1073,17 +992,11 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      const it = shelf.item || { name: '品名範例', color: '顏色', price: '' };
-      const page = shelf.item ? el.pageInput.value.trim() : 'E07';
+      const it = shelf.item || { page: 'E07', name: '品名範例', color: '顏色範例', price: '' };
       const topH = Math.round(H / 3);   // 32 px ≈ 4 mm
       const family = 'Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
 
-      const small = shelf.fields
-        .map(k => SMALL_FIELDS.find(f => f.key === k))
-        .filter(Boolean)
-        .map(f => f.get(it, page))
-        .filter(Boolean)
-        .join('  ');
+      const small = smallText(it);
       if (small) {
         fitFont(ctx, small, W - 12, 22, 12, 700, family);
         ctx.fillText(small, W / 2, topH / 2 + 1);
@@ -1120,10 +1033,6 @@
         tabShelf: document.getElementById('tabShelf'),
         dbStatus: document.getElementById('dbStatus'),
         deviceWarning: document.getElementById('deviceWarning'),
-        sheetSettingsBtn: document.getElementById('sheetSettingsBtn'),
-        sheetPanel: document.getElementById('sheetPanel'),
-        sheetUrlInput: document.getElementById('sheetUrlInput'),
-        sheetSaveBtn: document.getElementById('sheetSaveBtn'),
         skuForm: document.getElementById('skuForm'),
         skuInput: document.getElementById('skuInput'),
         skuMatches: document.getElementById('skuMatches'),
@@ -1135,9 +1044,8 @@
         fName: document.getElementById('fName'),
         fColor: document.getElementById('fColor'),
         fPrice: document.getElementById('fPrice'),
-        pageInput: document.getElementById('pageInput'),
+        fPage: document.getElementById('fPage'),
         shelfCanvas: document.getElementById('shelfCanvas'),
-        fieldPicker: document.getElementById('fieldPicker'),
         shelfMinusBtn: document.getElementById('shelfMinusBtn'),
         shelfPlusBtn: document.getElementById('shelfPlusBtn'),
         shelfCopyDisplay: document.getElementById('shelfCopyDisplay'),
@@ -1145,23 +1053,12 @@
         shelfPrintLabel: document.getElementById('shelfPrintLabel')
       });
 
-      const fields = loadJSON(SHELF_FIELDS_KEY, null);
-      if (Array.isArray(fields)) shelf.fields = fields.map(k => k === 'color' ? 'color3' : k).filter(k => SMALL_FIELDS.some(f => f.key === k));
-      const conn = loadJSON(SHEET_KEY, null);
-      if (conn && conn.url) shelf.url = conn.url;
-      el.sheetUrlInput.value = (conn && conn.url) || '';
       // Retire data from the earlier local-import / password version
-      try { ['p15_shelf_db_v1', 'p15_shelf_log_v1'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+      try { ['p15_shelf_db_v1', 'p15_shelf_log_v1', 'p15_sheet_conn_v1', 'p15_shelf_fields_v1'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
 
       document.querySelectorAll('.tab-btn').forEach(btn =>
         btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-      el.sheetSettingsBtn.addEventListener('click', () => el.sheetPanel.classList.toggle('hidden'));
-      el.sheetSaveBtn.addEventListener('click', saveSheetSettings);
       el.skuForm.addEventListener('submit', e => { e.preventDefault(); searchSku(); });
-      el.pageInput.addEventListener('input', () => {
-        el.pageInput.value = el.pageInput.value.replace(/[^\dA-Za-z-]/g, '').toUpperCase().slice(0, 6);
-        renderShelfPreview();
-      });
       el.shelfMinusBtn.addEventListener('click', () => { if (shelf.copies > 1) { shelf.copies--; updateShelfCopiesUI(); } });
       el.shelfPlusBtn.addEventListener('click', () => { if (shelf.copies < 99) { shelf.copies++; updateShelfCopiesUI(); } });
       el.shelfPrintBtn.addEventListener('click', printShelfLabel);
@@ -1169,7 +1066,6 @@
       window.addEventListener('storage', e => { if (e.key === KNOWLEDGE_DEVICE_TOKEN_KEY) renderDbStatus(); });
 
       renderDbStatus();
-      renderFieldPicker();
       renderItem();
       updateShelfCopiesUI();
     }
