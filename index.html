@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>P15 價格貼紙快印</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -41,11 +45,17 @@
           </div>
         </div>
       </div>
+      <div class="shrink-0 flex items-center gap-1.5">
+      <button id="installBtn" type="button" aria-label="安裝 App"
+        class="hidden shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 active:scale-95 transition">
+        <i data-lucide="download" class="w-4 h-4"></i><span>安裝</span>
+      </button>
       <button id="connectBtn" type="button"
         class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 active:scale-95 transition">
         <i data-lucide="bluetooth" class="w-4 h-4"></i>
         <span id="connectBtnLabel">連線 P15</span>
       </button>
+      </div>
     </header>
 
     <!-- Environment Warning Banner (shown only if Web Bluetooth / HTTPS unavailable) -->
@@ -383,11 +393,11 @@
 
       // Fit text cleanly inside 240x96 with safe margins
       const maxW = canvas.width - 20;
-      let fontSize = Math.round(62 * state.fontScale);
-      ctx.font = `800 ${fontSize}px Inter, "Noto Sans TC", Arial, sans-serif`;
+      let fontSize = Math.round(58 * state.fontScale);
+      ctx.font = `400 ${fontSize}px ${PRICE_FONT_FAMILY}`;
       while (ctx.measureText(text).width > maxW && fontSize > 22) {
         fontSize -= 2;
-        ctx.font = `800 ${fontSize}px Inter, "Noto Sans TC", Arial, sans-serif`;
+        ctx.font = `400 ${fontSize}px ${PRICE_FONT_FAMILY}`;
       }
       ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
       ctx.restore();
@@ -1076,8 +1086,34 @@
       updateShelfCopiesUI();
     }
 
+    // ---- Install as app (PWA) ----
+    let deferredInstall = null;
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredInstall = e;
+      document.getElementById('installBtn').classList.remove('hidden');
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstall = null;
+      document.getElementById('installBtn').classList.add('hidden');
+      showToast('已安裝到主畫面');
+    });
+    async function installApp() {
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      await deferredInstall.userChoice.catch(() => {});
+      deferredInstall = null;
+      document.getElementById('installBtn').classList.add('hidden');
+    }
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+
     // Init
     window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('installBtn').addEventListener('click', installApp);
       if (window.lucide) lucide.createIcons();
       if (!navigator.bluetooth || !window.isSecureContext) {
         el.bleWarning.classList.remove('hidden');
