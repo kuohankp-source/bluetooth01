@@ -16,18 +16,19 @@
 const DEVICE_SPREADSHEET_ID = '1n-mmjrAKAPaqDUJbyx-R-F1glmZSWTUciqeU0jmkL0A';
 const DEVICE_SHEET = 'devices';
 
-// 商品資料所在的工作表名稱；留空則使用這份試算表的第一個工作表
-const PRODUCT_SHEET = '';
+// 商品資料所在的工作表名稱（A01店面標籤列印 的「商品」）；留空則使用第一個工作表
+const PRODUCT_SHEET = '商品';
 
 // 商品表頭名稱對照（不分大小寫）
 const COLUMNS = {
   sku: ['sku', '貨號', '商品編號', '料號'],
   brand: ['廠牌', '品牌', 'brand'],
   model: ['型號', 'model'],
-  code: ['編碼', '條碼', '國際條碼', 'code', 'barcode', 'ean'],
   name: ['品名', '商品名稱', '名稱', 'name'],
   color: ['顏色', '色號', 'color'],
-  price: ['價格', '售價', '定價', '單價', 'price']
+  size: ['尺寸', 'size'],
+  price: ['價格', '售價', '定價', '單價', 'price'],
+  page: ['存貨本頁碼', '紙本存貨本頁碼', '頁碼']
 };
 
 function doGet(e) {
@@ -147,7 +148,7 @@ function lookup_(q) {
   let hits = items.filter(function (it) { return it.sku.toUpperCase() === needle; });
   if (!hits.length) {
     hits = items.filter(function (it) {
-      return it.sku.toUpperCase().indexOf(needle) >= 0 || (it.code && it.code.toUpperCase() === needle);
+      return it.sku.toUpperCase().indexOf(needle) >= 0;
     }).slice(0, 8);
   }
   return hits;
