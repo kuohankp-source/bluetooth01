@@ -6,7 +6,6 @@
   <title>P15 價格貼紙快印</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -191,33 +190,25 @@
     <!-- ===================== Shelf (上架) Tab ===================== -->
     <div id="tabShelf" class="hidden flex flex-col gap-3.5">
 
-      <!-- Database status / import -->
+      <!-- Connection status -->
       <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 px-4 py-3 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-xs font-semibold text-slate-500">商品資料庫</div>
-            <div id="dbStatus" class="text-sm font-bold text-slate-800 truncate">尚未匯入資料</div>
+            <div id="dbStatus" class="text-sm font-bold text-slate-800 truncate">尚未設定</div>
           </div>
           <button id="sheetSettingsBtn" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 active:scale-95 transition">
-            <i data-lucide="sheet" class="w-4 h-4"></i><span>試算表設定</span>
+            <i data-lucide="settings" class="w-4 h-4"></i><span>連線設定</span>
           </button>
-          <label id="importLabel" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white active:scale-95 transition cursor-pointer">
-            <i data-lucide="upload" class="w-4 h-4"></i><span>匯入 Excel / CSV</span>
-            <input id="dbFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
-          </label>
+        </div>
+        <div id="deviceWarning" class="hidden text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+          這台裝置還沒在店面知識系統登記，無法查詢商品。請先到 <a href="../knowledge/" class="underline font-semibold">店面知識系統</a> 輸入裝置碼登記，再回到這個頁面。
         </div>
         <div id="sheetPanel" class="hidden flex flex-col gap-2 bg-slate-50 rounded-xl p-3 text-xs">
-          <div class="text-slate-600 leading-relaxed">貼上 Google Apps Script 部署後的網址（…/exec）和你設定的密碼。留白則改用匯入的 Excel / CSV。</div>
+          <div class="text-slate-600 leading-relaxed">貼上商品試算表 Apps Script 部署後的網址（…/exec）。裝置驗證會自動沿用店面知識系統的登記，不用另外輸入密碼。</div>
           <input id="sheetUrlInput" type="url" placeholder="https://script.google.com/macros/s/…/exec"
             class="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-xs outline-none focus:border-blue-600" />
-          <input id="sheetTokenInput" type="password" placeholder="密碼（與 Apps Script 裡的 TOKEN 相同）"
-            class="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-xs outline-none focus:border-blue-600" />
           <button id="sheetSaveBtn" type="button" class="py-2 rounded-lg bg-slate-900 text-white font-semibold">儲存並測試連線</button>
-        </div>
-        <div id="localDbActions" class="flex flex-wrap gap-1.5 text-xs">
-          <button id="downloadTemplateBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">下載範本</button>
-          <button id="exportDbBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">匯出最新資料庫</button>
-          <button id="exportLogBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">匯出上架紀錄 (<span id="logCount">0</span>)</button>
         </div>
       </section>
 
@@ -242,25 +233,12 @@
             <dt class="text-slate-500 text-xs pt-0.5">品名</dt><dd id="fName" class="col-span-2 font-semibold break-all"></dd>
             <dt class="text-slate-500 text-xs pt-0.5">顏色</dt><dd id="fColor" class="col-span-2 font-semibold break-all"></dd>
             <dt class="text-slate-500 text-xs pt-0.5">價格</dt><dd id="fPrice" class="col-span-2 font-extrabold"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">目前位置</dt><dd id="fLocation" class="col-span-2 font-semibold"></dd>
           </dl>
-
-          <div class="grid grid-cols-2 gap-2">
-            <label class="flex flex-col gap-1 min-w-0">
-              <span class="text-xs font-semibold text-slate-500">存貨本頁碼</span>
-              <input id="pageInput" type="text" inputmode="numeric" placeholder="例如 12"
-                class="w-full min-w-0 bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-xl px-3 py-2 text-lg font-bold outline-none" />
-            </label>
-            <label class="flex flex-col gap-1 min-w-0">
-              <span class="text-xs font-semibold text-slate-500">移到位置</span>
-              <input id="newLocationInput" type="text" value="展示區"
-                class="w-full min-w-0 bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-xl px-3 py-2 text-lg font-bold outline-none" />
-            </label>
-          </div>
-          <button id="moveBtn" type="button"
-            class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition">
-            <i data-lucide="arrow-right-left" class="w-4 h-4"></i><span>確認上架（存貨區 → 展示區）</span>
-          </button>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs font-semibold text-slate-500">存貨本頁碼</span>
+            <input id="pageInput" type="text" inputmode="numeric" placeholder="例如 12"
+              class="w-full min-w-0 bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-xl px-3 py-2 text-lg font-bold outline-none" />
+          </label>
         </div>
       </section>
 
@@ -837,23 +815,17 @@
     });
 
     // ===================== Shelf (上架) Tab =====================
-    const SHELF_DB_KEY = 'p15_shelf_db_v1';
-    const SHELF_LOG_KEY = 'p15_shelf_log_v1';
-    const SHELF_FIELDS_KEY = 'p15_shelf_fields_v1';
-    const TAB_KEY = 'p15_active_tab_v1';
-    const SHEET_KEY = 'p15_sheet_conn_v1';
+    // Product lookup goes through a Google Apps Script web app bound to the product sheet.
+    // Paste its …/exec URL here once so every shop device works without setup;
+    // the 連線設定 panel can override it per device.
+    const DEFAULT_SHEET_API = '';
 
-    // Database columns and the header names we accept for each (case-insensitive)
-    const DB_COLUMNS = [
-      { key: 'sku', label: 'SKU', aliases: ['sku', '貨號', '商品編號', '料號'] },
-      { key: 'brand', label: '廠牌', aliases: ['廠牌', '品牌', 'brand'] },
-      { key: 'model', label: '型號', aliases: ['型號', 'model'] },
-      { key: 'code', label: '編碼', aliases: ['編碼', '條碼', '國際條碼', 'code', 'barcode', 'ean'] },
-      { key: 'name', label: '品名', aliases: ['品名', '商品名稱', '名稱', 'name'] },
-      { key: 'color', label: '顏色', aliases: ['顏色', '色號', 'color'] },
-      { key: 'price', label: '價格', aliases: ['價格', '售價', '定價', '單價', 'price'] },
-      { key: 'location', label: '位置', aliases: ['位置', '儲位', '區域', 'location'] }
-    ];
+    const SHELF_FIELDS_KEY = 'p15_shelf_fields_v1';
+    const SHEET_KEY = 'p15_sheet_conn_v1';
+    const TAB_KEY = 'p15_active_tab_v1';
+    // Written by 店面知識系統 (same origin: kuohankp-source.github.io) when a device registers
+    const KNOWLEDGE_DEVICE_TOKEN_KEY = 'sanada_device_token';
+    const KNOWLEDGE_DEVICE_INFO_KEY = 'sanada_device_info';
 
     // Small-print fields the clerk can choose for the top third of the shelf label
     const SMALL_FIELDS = [
@@ -868,62 +840,12 @@
     const DEFAULT_SMALL_FIELDS = ['page', 'name3', 'color'];
 
     const shelf = {
-      db: { items: [], fileName: '', importedAt: '' },
-      log: [],
       fields: DEFAULT_SMALL_FIELDS.slice(),
       item: null,
       copies: 1,
-      sheet: { url: '', token: '' },
+      url: DEFAULT_SHEET_API,
       busy: false
     };
-
-    const sheetMode = () => !!shelf.sheet.url;
-
-    // ---- Google Sheets (Apps Script web app) ----
-    async function sheetGet(params) {
-      const u = new URL(shelf.sheet.url);
-      Object.entries({ ...params, token: shelf.sheet.token }).forEach(([k, v]) => u.searchParams.set(k, v));
-      const res = await fetch(u.toString(), { method: 'GET', redirect: 'follow' });
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || '試算表回傳錯誤');
-      return json;
-    }
-    async function sheetPost(body) {
-      // text/plain avoids a CORS preflight, which Apps Script cannot answer
-      const res = await fetch(shelf.sheet.url, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ ...body, token: shelf.sheet.token })
-      });
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || '試算表回傳錯誤');
-      return json;
-    }
-    async function saveSheetSettings() {
-      const url = el.sheetUrlInput.value.trim();
-      const token = el.sheetTokenInput.value.trim();
-      if (url && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
-        showToast('網址格式不對，應該是 https://script.google.com/…/exec', 4000);
-        return;
-      }
-      shelf.sheet = { url, token };
-      saveJSON(SHEET_KEY, shelf.sheet);
-      shelf.item = null;
-      renderItem();
-      renderDbStatus();
-      if (!url) { showToast('已改用本機匯入的資料'); return; }
-      try {
-        el.dbStatus.textContent = '連線測試中…';
-        const r = await sheetGet({ action: 'ping' });
-        el.sheetPanel.classList.add('hidden');
-        showToast(`已連上試算表，共 ${r.count} 筆商品`);
-      } catch (e) {
-        showToast('連線失敗：' + (e.message || '請確認網址與密碼'), 4500);
-      } finally {
-        renderDbStatus();
-      }
-    }
 
     function loadJSON(key, fallback) {
       try {
@@ -932,13 +854,16 @@
       } catch (e) { return fallback; }
     }
     function saveJSON(key, value) {
-      try {
-        localStorage.setItem(key, JSON.stringify(value));
-        return true;
-      } catch (e) {
-        showToast('手機儲存空間不足，資料未能保存');
-        return false;
-      }
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function deviceToken() {
+      const t = loadJSON(KNOWLEDGE_DEVICE_TOKEN_KEY, '');
+      return typeof t === 'string' ? t : '';
+    }
+    function deviceLabel() {
+      const d = loadJSON(KNOWLEDGE_DEVICE_INFO_KEY, null);
+      return (d && d.label) || '';
     }
 
     function loadTab() {
@@ -955,102 +880,60 @@
         btn.classList.toggle('text-slate-600', !active);
       });
       try { localStorage.setItem(TAB_KEY, tab); } catch (e) {}
-      if (tab === 'shelf') renderShelfPreview();
+      if (tab === 'shelf') { renderDbStatus(); renderShelfPreview(); }
     }
 
-    function normHeader(h) {
-      return String(h == null ? '' : h).trim().toLowerCase().replace(/\s+/g, '');
+    // ---- Google Sheets (Apps Script web app) ----
+    async function sheetCall(params) {
+      const u = new URL(shelf.url);
+      Object.entries({ ...params, deviceToken: deviceToken() }).forEach(([k, v]) => u.searchParams.set(k, v));
+      const res = await fetch(u.toString(), { method: 'GET', redirect: 'follow' });
+      const json = await res.json();
+      if (!json.ok) {
+        if (json.error === 'device_invalid') {
+          renderDbStatus();
+          el.deviceWarning.classList.remove('hidden');
+          throw new Error('這台裝置的登記無效或已停用');
+        }
+        throw new Error(json.error || '試算表回傳錯誤');
+      }
+      return json;
     }
 
-    // Convert sheet rows (array of objects keyed by header) into our item shape
-    function rowsToItems(rows) {
-      if (!rows.length) return { items: [], missing: DB_COLUMNS.map(c => c.label) };
-      const headers = Object.keys(rows[0]);
-      const map = {};
-      DB_COLUMNS.forEach(col => {
-        const h = headers.find(hd => col.aliases.includes(normHeader(hd)));
-        if (h) map[col.key] = h;
-      });
-      const missing = DB_COLUMNS.filter(c => !map[c.key]).map(c => c.label);
-      const items = rows.map(r => {
-        const it = {};
-        DB_COLUMNS.forEach(col => {
-          it[col.key] = map[col.key] != null ? String(r[map[col.key]] == null ? '' : r[map[col.key]]).trim() : '';
-        });
-        return it;
-      }).filter(it => it.sku);
-      return { items, missing };
-    }
-
-    async function importDbFile(file) {
-      if (!window.XLSX) {
-        showToast('Excel 讀取元件尚未載入，請確認網路後重新整理');
+    async function saveSheetSettings() {
+      const url = el.sheetUrlInput.value.trim();
+      if (url && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+        showToast('網址格式不對，應該是 https://script.google.com/…/exec', 4000);
         return;
       }
+      shelf.url = url || DEFAULT_SHEET_API;
+      saveJSON(SHEET_KEY, { url });
+      renderDbStatus();
+      if (!shelf.url) return;
+      if (!deviceToken()) { showToast('這台裝置還沒在店面知識系統登記'); return; }
       try {
-        const buf = await file.arrayBuffer();
-        const wb = XLSX.read(buf, { type: 'array', codepage: 65001 });
-        const sheet = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
-        const { items, missing } = rowsToItems(rows);
-        if (!items.length) {
-          showToast('找不到 SKU 欄位或資料，請對照「下載範本」的欄位名稱', 4000);
-          return;
-        }
-        shelf.db = { items, fileName: file.name, importedAt: new Date().toISOString() };
-        saveJSON(SHELF_DB_KEY, shelf.db);
-        shelf.item = null;
-        renderItem();
-        renderDbStatus();
-        const warn = missing.filter(m => m !== 'SKU');
-        showToast(`已匯入 ${items.length} 筆商品` + (warn.length ? `（缺少欄位：${warn.join('、')}）` : ''), 4000);
+        el.dbStatus.textContent = '連線測試中…';
+        const r = await sheetCall({ action: 'ping' });
+        el.sheetPanel.classList.add('hidden');
+        showToast(`已連上試算表，共 ${r.count} 筆商品`);
       } catch (e) {
-        showToast('匯入失敗：' + (e.message || '檔案格式無法讀取'));
+        showToast('連線失敗：' + (e.message || '請確認網址'), 4500);
+      } finally {
+        renderDbStatus();
       }
     }
 
     function renderDbStatus() {
-      const online = sheetMode();
-      el.importLabel.classList.toggle('hidden', online);
-      el.localDbActions.classList.toggle('hidden', online);
-      if (online) {
-        el.dbStatus.textContent = 'Google 試算表（即時同步）';
-        return;
+      const hasToken = !!deviceToken();
+      el.deviceWarning.classList.toggle('hidden', hasToken);
+      if (!shelf.url) {
+        el.dbStatus.textContent = '尚未設定試算表網址';
+      } else if (!hasToken) {
+        el.dbStatus.textContent = '裝置未登記';
+      } else {
+        const label = deviceLabel();
+        el.dbStatus.textContent = 'Google 試算表' + (label ? `・${label}` : '');
       }
-      const n = shelf.db.items.length;
-      el.dbStatus.textContent = n ? `${n} 筆商品・${shelf.db.fileName}` : '尚未匯入資料';
-      el.logCount.textContent = String(shelf.log.length);
-    }
-
-    function csvEscape(v) {
-      const s = String(v == null ? '' : v);
-      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }
-    function downloadCsv(filename, header, rows) {
-      const lines = [header, ...rows].map(r => r.map(csvEscape).join(','));
-      // BOM so Excel opens the Chinese text correctly
-      const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    }
-    function stamp() {
-      const d = new Date();
-      const p = n => String(n).padStart(2, '0');
-      return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
-    }
-
-    function findItems(q) {
-      const needle = q.trim().toUpperCase();
-      if (!needle) return [];
-      const exact = shelf.db.items.filter(it => it.sku.toUpperCase() === needle);
-      if (exact.length) return exact;
-      return shelf.db.items.filter(it =>
-        it.sku.toUpperCase().includes(needle) || (it.code && it.code.toUpperCase() === needle)
-      ).slice(0, 8);
     }
 
     // "1,280.00" / "$1280" / "NT$ 1,280" -> "1280" (drop decimals, keep whole dollars)
@@ -1069,30 +952,33 @@
     }
 
     async function searchSku() {
-      if (!el.skuInput.value.trim()) return;
-      let results;
-      if (sheetMode()) {
-        if (shelf.busy) return;
-        shelf.busy = true;
-        el.skuMatches.classList.remove('hidden');
-        el.skuMatches.innerHTML = '<div class="text-sm text-slate-500">查詢中…</div>';
-        try {
-          results = (await sheetGet({ action: 'lookup', sku: el.skuInput.value.trim() })).items || [];
-        } catch (e) {
-          el.skuMatches.innerHTML = '';
-          el.skuMatches.classList.add('hidden');
-          showToast('查詢失敗：' + (e.message || '請檢查網路'), 4000);
-          return;
-        } finally {
-          shelf.busy = false;
-        }
-      } else {
-        if (!shelf.db.items.length) {
-          showToast('請先匯入商品資料庫，或在「試算表設定」連上 Google 試算表', 3500);
-          return;
-        }
-        results = findItems(el.skuInput.value);
+      const q = el.skuInput.value.trim();
+      if (!q || shelf.busy) return;
+      if (!shelf.url) {
+        el.sheetPanel.classList.remove('hidden');
+        showToast('請先在「連線設定」貼上試算表網址');
+        return;
       }
+      if (!deviceToken()) {
+        el.deviceWarning.classList.remove('hidden');
+        showToast('這台裝置還沒在店面知識系統登記');
+        return;
+      }
+      let results;
+      shelf.busy = true;
+      el.skuMatches.classList.remove('hidden');
+      el.skuMatches.innerHTML = '<div class="text-sm text-slate-500">查詢中…</div>';
+      try {
+        results = (await sheetCall({ action: 'lookup', sku: q })).items || [];
+      } catch (e) {
+        el.skuMatches.innerHTML = '';
+        el.skuMatches.classList.add('hidden');
+        showToast('查詢失敗：' + (e.message || '請檢查網路'), 4000);
+        return;
+      } finally {
+        shelf.busy = false;
+      }
+
       el.skuMatches.innerHTML = '';
       if (!results.length) {
         shelf.item = null;
@@ -1116,7 +1002,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'text-left px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm active:scale-[0.99]';
-        b.textContent = `${it.sku}｜${it.name} ${it.color}`;
+        b.textContent = `${it.sku}｜${it.name || ''} ${it.color || ''}`;
         b.addEventListener('click', () => selectItem(it));
         el.skuMatches.appendChild(b);
       });
@@ -1133,44 +1019,8 @@
         el.fName.textContent = it.name || '—';
         el.fColor.textContent = it.color || '—';
         el.fPrice.textContent = it.price ? formatPriceText(it.price) : '—';
-        el.fLocation.textContent = it.location || '—';
       }
       renderShelfPreview();
-    }
-
-    async function confirmMove() {
-      const it = shelf.item;
-      if (!it || shelf.busy) return;
-      const to = el.newLocationInput.value.trim() || '展示區';
-      const from = it.location || '';
-      if (sheetMode()) {
-        shelf.busy = true;
-        el.moveBtn.disabled = true;
-        try {
-          const r = await sheetPost({ action: 'move', sku: it.sku, to, page: el.pageInput.value.trim() });
-          it.location = (r.item && r.item.location) || to;
-          renderItem();
-          showToast(`${it.sku} 已從「${from || '未填'}」移到「${it.location}」，試算表已更新`);
-        } catch (e) {
-          showToast('寫入試算表失敗：' + (e.message || '請重試'), 4000);
-        } finally {
-          shelf.busy = false;
-          el.moveBtn.disabled = false;
-        }
-        return;
-      }
-      it.location = to;
-      saveJSON(SHELF_DB_KEY, shelf.db);
-      shelf.log.unshift({
-        time: new Date().toLocaleString('zh-TW', { hour12: false }),
-        sku: it.sku, name: it.name, color: it.color,
-        page: el.pageInput.value.trim(), from, to
-      });
-      shelf.log = shelf.log.slice(0, 2000);
-      saveJSON(SHELF_LOG_KEY, shelf.log);
-      renderItem();
-      renderDbStatus();
-      showToast(`${it.sku} 已從「${from || '未填'}」移到「${to}」`);
     }
 
     function renderFieldPicker() {
@@ -1239,7 +1089,7 @@
       }
 
       const priceText = formatPriceText(it.price);
-      let size = fitFont(ctx, priceText, W - 16, 60, 22, 800, family);
+      fitFont(ctx, priceText, W - 16, 60, 22, 800, family);
       ctx.fillText(priceText, W / 2, topH + (H - topH) / 2 + 2);
       ctx.restore();
     }
@@ -1259,7 +1109,7 @@
         return;
       }
       renderShelfPreview();
-      const ok = await printCanvas(el.shelfCanvas, shelf.copies, el.shelfPrintBtn, el.shelfPrintLabel);
+      const ok = await printCanvas(el.shelfCanvas, shelf.copies, el.shelfPrintLabel);
       if (ok) showToast(`已列印 ${shelf.copies} 張上架貼紙（${shelf.item.sku}）`);
     }
 
@@ -1267,19 +1117,12 @@
       Object.assign(el, {
         tabPrice: document.getElementById('tabPrice'),
         tabShelf: document.getElementById('tabShelf'),
-        importLabel: document.getElementById('importLabel'),
-        localDbActions: document.getElementById('localDbActions'),
+        dbStatus: document.getElementById('dbStatus'),
+        deviceWarning: document.getElementById('deviceWarning'),
         sheetSettingsBtn: document.getElementById('sheetSettingsBtn'),
         sheetPanel: document.getElementById('sheetPanel'),
         sheetUrlInput: document.getElementById('sheetUrlInput'),
-        sheetTokenInput: document.getElementById('sheetTokenInput'),
         sheetSaveBtn: document.getElementById('sheetSaveBtn'),
-        dbStatus: document.getElementById('dbStatus'),
-        dbFileInput: document.getElementById('dbFileInput'),
-        downloadTemplateBtn: document.getElementById('downloadTemplateBtn'),
-        exportDbBtn: document.getElementById('exportDbBtn'),
-        exportLogBtn: document.getElementById('exportLogBtn'),
-        logCount: document.getElementById('logCount'),
         skuForm: document.getElementById('skuForm'),
         skuInput: document.getElementById('skuInput'),
         skuMatches: document.getElementById('skuMatches'),
@@ -1291,10 +1134,7 @@
         fName: document.getElementById('fName'),
         fColor: document.getElementById('fColor'),
         fPrice: document.getElementById('fPrice'),
-        fLocation: document.getElementById('fLocation'),
         pageInput: document.getElementById('pageInput'),
-        newLocationInput: document.getElementById('newLocationInput'),
-        moveBtn: document.getElementById('moveBtn'),
         shelfCanvas: document.getElementById('shelfCanvas'),
         fieldPicker: document.getElementById('fieldPicker'),
         shelfMinusBtn: document.getElementById('shelfMinusBtn'),
@@ -1304,51 +1144,28 @@
         shelfPrintLabel: document.getElementById('shelfPrintLabel')
       });
 
-      const db = loadJSON(SHELF_DB_KEY, null);
-      if (db && Array.isArray(db.items)) shelf.db = db;
-      const log = loadJSON(SHELF_LOG_KEY, []);
-      if (Array.isArray(log)) shelf.log = log;
       const fields = loadJSON(SHELF_FIELDS_KEY, null);
       if (Array.isArray(fields)) shelf.fields = fields.filter(k => SMALL_FIELDS.some(f => f.key === k));
       const conn = loadJSON(SHEET_KEY, null);
-      if (conn && typeof conn.url === 'string') shelf.sheet = { url: conn.url, token: conn.token || '' };
-      el.sheetUrlInput.value = shelf.sheet.url;
-      el.sheetTokenInput.value = shelf.sheet.token;
-      el.sheetSettingsBtn.addEventListener('click', () => el.sheetPanel.classList.toggle('hidden'));
-      el.sheetSaveBtn.addEventListener('click', saveSheetSettings);
+      if (conn && conn.url) shelf.url = conn.url;
+      el.sheetUrlInput.value = (conn && conn.url) || '';
+      // Retire data from the earlier local-import / password version
+      try { ['p15_shelf_db_v1', 'p15_shelf_log_v1'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
 
       document.querySelectorAll('.tab-btn').forEach(btn =>
         btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-
-      el.dbFileInput.addEventListener('change', () => {
-        const f = el.dbFileInput.files && el.dbFileInput.files[0];
-        if (f) importDbFile(f);
-        el.dbFileInput.value = '';
-      });
-      el.downloadTemplateBtn.addEventListener('click', () => {
-        downloadCsv('商品資料庫範本.csv', DB_COLUMNS.map(c => c.label), [
-          ['A1001', '範例廠牌', 'X-100', '4710000000017', '雪紡洋裝', '黑色', '1280', '存貨區']
-        ]);
-      });
-      el.exportDbBtn.addEventListener('click', () => {
-        if (!shelf.db.items.length) { showToast('目前沒有資料可匯出'); return; }
-        downloadCsv(`商品資料庫_${stamp()}.csv`, DB_COLUMNS.map(c => c.label),
-          shelf.db.items.map(it => DB_COLUMNS.map(c => it[c.key])));
-      });
-      el.exportLogBtn.addEventListener('click', () => {
-        if (!shelf.log.length) { showToast('目前沒有上架紀錄'); return; }
-        downloadCsv(`上架紀錄_${stamp()}.csv`, ['時間', 'SKU', '品名', '顏色', '存貨本頁碼', '原位置', '新位置'],
-          shelf.log.map(r => [r.time, r.sku, r.name, r.color, r.page, r.from, r.to]));
-      });
+      el.sheetSettingsBtn.addEventListener('click', () => el.sheetPanel.classList.toggle('hidden'));
+      el.sheetSaveBtn.addEventListener('click', saveSheetSettings);
       el.skuForm.addEventListener('submit', e => { e.preventDefault(); searchSku(); });
       el.pageInput.addEventListener('input', () => {
         el.pageInput.value = el.pageInput.value.replace(/[^\dA-Za-z-]/g, '').slice(0, 6);
         renderShelfPreview();
       });
-      el.moveBtn.addEventListener('click', confirmMove);
       el.shelfMinusBtn.addEventListener('click', () => { if (shelf.copies > 1) { shelf.copies--; updateShelfCopiesUI(); } });
       el.shelfPlusBtn.addEventListener('click', () => { if (shelf.copies < 99) { shelf.copies++; updateShelfCopiesUI(); } });
       el.shelfPrintBtn.addEventListener('click', printShelfLabel);
+      // Another tab (e.g. 店面知識系統) may register or revoke the device meanwhile
+      window.addEventListener('storage', e => { if (e.key === KNOWLEDGE_DEVICE_TOKEN_KEY) renderDbStatus(); });
 
       renderDbStatus();
       renderFieldPicker();
