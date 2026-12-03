@@ -6,6 +6,7 @@
   <title>P15 價格貼紙快印</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -57,6 +58,17 @@
       <p id="bleWarningMsg">請使用 Android 手機的 Chrome 瀏覽器，並透過 HTTPS 網址開啟此頁面，才能搜尋並連線藍牙標籤機。</p>
     </div>
 
+    <!-- Tab Bar -->
+    <nav class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-1 grid grid-cols-2 gap-1">
+      <button type="button" data-tab="price" class="tab-btn py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5">
+        <i data-lucide="tag" class="w-4 h-4"></i><span>標價列印</span>
+      </button>
+      <button type="button" data-tab="shelf" class="tab-btn py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5">
+        <i data-lucide="package-search" class="w-4 h-4"></i><span>商品上架</span>
+      </button>
+    </nav>
+
+    <div id="tabPrice" class="flex flex-col gap-3.5">
     <!-- Live 12x30mm Sticker Preview -->
     <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
       <div class="flex items-center justify-between mb-2.5">
@@ -86,7 +98,7 @@
       <div id="settingsPanel" class="hidden mt-3.5 pt-3.5 border-t border-slate-100 grid grid-cols-2 gap-2.5 text-xs">
         <label class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 cursor-pointer">
           <span class="font-medium text-slate-700">千分位逗號</span>
-          <input id="commaToggle" type="checkbox" checked class="w-4 h-4 accent-blue-600 rounded" />
+          <input id="commaToggle" type="checkbox" class="w-4 h-4 accent-blue-600 rounded" />
         </label>
         <label class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 cursor-pointer">
           <span class="font-medium text-slate-700">旋轉 180°</span>
@@ -174,6 +186,110 @@
       </div>
       <div id="historyList" class="flex flex-wrap gap-1.5"></div>
     </section>
+    </div>
+
+    <!-- ===================== Shelf (上架) Tab ===================== -->
+    <div id="tabShelf" class="hidden flex flex-col gap-3.5">
+
+      <!-- Database status / import -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 px-4 py-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-slate-500">商品資料庫</div>
+            <div id="dbStatus" class="text-sm font-bold text-slate-800 truncate">尚未匯入資料</div>
+          </div>
+          <button id="sheetSettingsBtn" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 active:scale-95 transition">
+            <i data-lucide="sheet" class="w-4 h-4"></i><span>試算表設定</span>
+          </button>
+          <label id="importLabel" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white active:scale-95 transition cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i><span>匯入 Excel / CSV</span>
+            <input id="dbFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </label>
+        </div>
+        <div id="sheetPanel" class="hidden flex flex-col gap-2 bg-slate-50 rounded-xl p-3 text-xs">
+          <div class="text-slate-600 leading-relaxed">貼上 Google Apps Script 部署後的網址（…/exec）和你設定的密碼。留白則改用匯入的 Excel / CSV。</div>
+          <input id="sheetUrlInput" type="url" placeholder="https://script.google.com/macros/s/…/exec"
+            class="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-xs outline-none focus:border-blue-600" />
+          <input id="sheetTokenInput" type="password" placeholder="密碼（與 Apps Script 裡的 TOKEN 相同）"
+            class="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-xs outline-none focus:border-blue-600" />
+          <button id="sheetSaveBtn" type="button" class="py-2 rounded-lg bg-slate-900 text-white font-semibold">儲存並測試連線</button>
+        </div>
+        <div id="localDbActions" class="flex flex-wrap gap-1.5 text-xs">
+          <button id="downloadTemplateBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">下載範本</button>
+          <button id="exportDbBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">匯出最新資料庫</button>
+          <button id="exportLogBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">匯出上架紀錄 (<span id="logCount">0</span>)</button>
+        </div>
+      </section>
+
+      <!-- SKU search -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
+        <form id="skuForm" class="flex items-center gap-2">
+          <div class="flex-1 min-w-0 bg-slate-50 border-2 border-slate-200 focus-within:border-blue-600 rounded-xl px-3.5 py-2.5 flex items-center gap-1.5 transition">
+            <i data-lucide="search" class="w-5 h-5 text-slate-400 shrink-0"></i>
+            <input id="skuInput" type="text" autocomplete="off" autocapitalize="characters" placeholder="輸入 SKU"
+              class="w-full min-w-0 bg-transparent text-xl font-extrabold text-slate-900 tracking-tight outline-none" />
+          </div>
+          <button type="submit" class="px-4 py-3.5 rounded-xl bg-slate-900 text-white font-semibold text-sm active:scale-95 transition">查詢</button>
+        </form>
+        <div id="skuMatches" class="hidden flex flex-col gap-1.5"></div>
+
+        <div id="itemCard" class="hidden flex flex-col gap-3">
+          <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm bg-slate-50 rounded-xl p-3">
+            <dt class="text-slate-500 text-xs pt-0.5">SKU</dt><dd id="fSku" class="col-span-2 font-bold break-all"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">廠牌</dt><dd id="fBrand" class="col-span-2 font-semibold break-all"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">型號</dt><dd id="fModel" class="col-span-2 font-semibold break-all"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">編碼</dt><dd id="fCode" class="col-span-2 font-semibold break-all"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">品名</dt><dd id="fName" class="col-span-2 font-semibold break-all"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">顏色</dt><dd id="fColor" class="col-span-2 font-semibold break-all"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">價格</dt><dd id="fPrice" class="col-span-2 font-extrabold"></dd>
+            <dt class="text-slate-500 text-xs pt-0.5">目前位置</dt><dd id="fLocation" class="col-span-2 font-semibold"></dd>
+          </dl>
+
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1 min-w-0">
+              <span class="text-xs font-semibold text-slate-500">存貨本頁碼</span>
+              <input id="pageInput" type="text" inputmode="numeric" placeholder="例如 12"
+                class="w-full min-w-0 bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-xl px-3 py-2 text-lg font-bold outline-none" />
+            </label>
+            <label class="flex flex-col gap-1 min-w-0">
+              <span class="text-xs font-semibold text-slate-500">移到位置</span>
+              <input id="newLocationInput" type="text" value="展示區"
+                class="w-full min-w-0 bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-xl px-3 py-2 text-lg font-bold outline-none" />
+            </label>
+          </div>
+          <button id="moveBtn" type="button"
+            class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition">
+            <i data-lucide="arrow-right-left" class="w-4 h-4"></i><span>確認上架（存貨區 → 展示區）</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Shelf label template + preview -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
+        <div class="text-xs font-semibold text-slate-500">上架貼紙預覽（上方小字給店員看，下方 2/3 為價格）</div>
+        <div class="sticker-surface rounded-xl border border-dashed border-slate-300 py-5 px-4 flex items-center justify-center">
+          <div class="bg-white rounded-lg shadow-md border border-slate-200 p-1.5 w-full max-w-[300px]">
+            <canvas id="shelfCanvas" width="240" height="96" class="w-full h-auto block rounded"></canvas>
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-semibold text-slate-500 mb-1.5">小字要印哪些資訊（點選切換，數字為排列順序）</div>
+          <div id="fieldPicker" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500">張數</span>
+          <div class="flex items-center bg-slate-100 rounded-xl p-1">
+            <button id="shelfMinusBtn" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">−</button>
+            <span id="shelfCopyDisplay" class="w-10 text-center text-sm font-extrabold text-slate-900">1</span>
+            <button id="shelfPlusBtn" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">+</button>
+          </div>
+        </div>
+        <button id="shelfPrintBtn" type="button"
+          class="w-full py-3.5 rounded-xl bg-slate-900 disabled:bg-slate-400 text-white font-bold text-base shadow-sm flex items-center justify-center gap-2 active:scale-[0.99] transition">
+          <i data-lucide="printer" class="w-5 h-5"></i><span id="shelfPrintLabel">列印上架貼紙 (1 張)</span>
+        </button>
+      </section>
+    </div>
   </div>
 
   <!-- Toast Notification -->
@@ -197,7 +313,7 @@
     const state = {
       price: '1280',
       copies: 1,
-      useComma: true,
+      useComma: false,
       flip180: false,
       density: 3,
       fontScale: 1,
@@ -257,7 +373,7 @@
       try {
         const saved = JSON.parse(localStorage.getItem('p15_price_app_v1') || '{}');
         if (Array.isArray(saved.history)) state.history = saved.history;
-        if (typeof saved.useComma === 'boolean') state.useComma = saved.useComma;
+        // useComma intentionally not restored: every launch starts with thousands separators off
         if (typeof saved.flip180 === 'boolean') state.flip180 = saved.flip180;
         if (saved.density) state.density = Number(saved.density);
         if (saved.fontScale) state.fontScale = Number(saved.fontScale);
@@ -318,8 +434,7 @@
     }
 
     // Rotate landscape preview (240x96) 90 deg clockwise into 96x240 1-bit MSB raster buffer
-    function encodeBitmapForP15() {
-      const srcCanvas = el.labelCanvas;
+    function encodeBitmapForP15(srcCanvas = el.labelCanvas) {
       const rotCanvas = document.createElement('canvas');
       rotCanvas.width = PRINTHEAD_WIDTH_PX;   // 96
       rotCanvas.height = LABEL_LENGTH_PX;   // 240
@@ -562,21 +677,32 @@
     }
 
     async function printStickers() {
-      if (state.isPrinting) return;
       if (!state.price || !/\d/.test(state.price)) {
         showToast('請先輸入要列印的價格');
         return;
       }
+      const ok = await printCanvas(el.labelCanvas, state.copies, el.printBtnLabel);
+      if (ok) {
+        pushHistory(state.price);
+        showToast(`已完成列印 ${state.copies} 張（${formatPriceText(state.price)}）`);
+      }
+    }
+
+    // Send one 240x96 landscape canvas to the printer `copies` times. Returns true on success.
+    async function printCanvas(canvas, copies, btnLabel) {
+      if (state.isPrinting) return false;
       if (!state.txChar) {
         showToast('請先點右上角「連線 P15」配對印表機');
-        return;
+        return false;
       }
 
       state.isPrinting = true;
       el.printBtn.disabled = true;
+      el.shelfPrintBtn.disabled = true;
+      let ok = false;
 
       try {
-        const { bytesPerRow, height, data } = encodeBitmapForP15();
+        const { bytesPerRow, height, data } = encodeBitmapForP15(canvas);
         const wl = bytesPerRow & 0xFF;
         const wh = (bytesPerRow >> 8) & 0xFF;
         const hl = height & 0xFF;
@@ -589,8 +715,8 @@
         const gapCmd = new Uint8Array([0x1D, 0x0C]);
         const stopCmd = new Uint8Array([0x10, 0xFF, 0xF1, 0x45]);
 
-        for (let i = 1; i <= state.copies; i++) {
-          el.printBtnLabel.textContent = `列印中 (${i} / ${state.copies})...`;
+        for (let i = 1; i <= copies; i++) {
+          btnLabel.textContent = `列印中 (${i} / ${copies})...`;
           const job = new Uint8Array(
             densityCmd.length + wakeupCmd.length + enableCmd.length +
             bitmapHeader.length + data.length + gapCmd.length + stopCmd.length
@@ -604,18 +730,19 @@
           const ackPromise = waitForPrintAck(4500);
           await sendBytes(job);
           await ackPromise;
-          if (i < state.copies) await sleep(250);
+          if (i < copies) await sleep(250);
         }
-
-        pushHistory(state.price);
-        showToast(`已完成列印 ${state.copies} 張（${formatPriceText(state.price)}）`);
+        ok = true;
       } catch (err) {
         showToast('列印過程發生錯誤：' + (err.message || '請重試'));
       } finally {
         state.isPrinting = false;
         el.printBtn.disabled = false;
+        el.shelfPrintBtn.disabled = false;
         updateCopiesUI();
+        updateShelfCopiesUI();
       }
+      return ok;
     }
 
     // Event bindings
@@ -631,6 +758,7 @@
       state.useComma = el.commaToggle.checked;
       saveState();
       renderLabelPreview();
+      renderShelfPreview();
       renderHistory();
     });
 
@@ -638,6 +766,7 @@
       state.flip180 = el.flipToggle.checked;
       saveState();
       renderLabelPreview();
+      renderShelfPreview();
     });
 
     el.densitySelect.addEventListener('change', () => {
@@ -707,6 +836,526 @@
       renderHistory();
     });
 
+    // ===================== Shelf (上架) Tab =====================
+    const SHELF_DB_KEY = 'p15_shelf_db_v1';
+    const SHELF_LOG_KEY = 'p15_shelf_log_v1';
+    const SHELF_FIELDS_KEY = 'p15_shelf_fields_v1';
+    const TAB_KEY = 'p15_active_tab_v1';
+    const SHEET_KEY = 'p15_sheet_conn_v1';
+
+    // Database columns and the header names we accept for each (case-insensitive)
+    const DB_COLUMNS = [
+      { key: 'sku', label: 'SKU', aliases: ['sku', '貨號', '商品編號', '料號'] },
+      { key: 'brand', label: '廠牌', aliases: ['廠牌', '品牌', 'brand'] },
+      { key: 'model', label: '型號', aliases: ['型號', 'model'] },
+      { key: 'code', label: '編碼', aliases: ['編碼', '條碼', '國際條碼', 'code', 'barcode', 'ean'] },
+      { key: 'name', label: '品名', aliases: ['品名', '商品名稱', '名稱', 'name'] },
+      { key: 'color', label: '顏色', aliases: ['顏色', '色號', 'color'] },
+      { key: 'price', label: '價格', aliases: ['價格', '售價', '定價', '單價', 'price'] },
+      { key: 'location', label: '位置', aliases: ['位置', '儲位', '區域', 'location'] }
+    ];
+
+    // Small-print fields the clerk can choose for the top third of the shelf label
+    const SMALL_FIELDS = [
+      { key: 'page', label: '頁碼', get: (it, page) => page ? 'P' + page : '' },
+      { key: 'name3', label: '品名(前3字)', get: it => Array.from(String(it.name || '')).slice(0, 3).join('') },
+      { key: 'color', label: '顏色', get: it => it.color || '' },
+      { key: 'brand', label: '廠牌', get: it => it.brand || '' },
+      { key: 'model', label: '型號', get: it => it.model || '' },
+      { key: 'code', label: '編碼', get: it => it.code || '' },
+      { key: 'sku', label: 'SKU', get: it => it.sku || '' }
+    ];
+    const DEFAULT_SMALL_FIELDS = ['page', 'name3', 'color'];
+
+    const shelf = {
+      db: { items: [], fileName: '', importedAt: '' },
+      log: [],
+      fields: DEFAULT_SMALL_FIELDS.slice(),
+      item: null,
+      copies: 1,
+      sheet: { url: '', token: '' },
+      busy: false
+    };
+
+    const sheetMode = () => !!shelf.sheet.url;
+
+    // ---- Google Sheets (Apps Script web app) ----
+    async function sheetGet(params) {
+      const u = new URL(shelf.sheet.url);
+      Object.entries({ ...params, token: shelf.sheet.token }).forEach(([k, v]) => u.searchParams.set(k, v));
+      const res = await fetch(u.toString(), { method: 'GET', redirect: 'follow' });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || '試算表回傳錯誤');
+      return json;
+    }
+    async function sheetPost(body) {
+      // text/plain avoids a CORS preflight, which Apps Script cannot answer
+      const res = await fetch(shelf.sheet.url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...body, token: shelf.sheet.token })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || '試算表回傳錯誤');
+      return json;
+    }
+    async function saveSheetSettings() {
+      const url = el.sheetUrlInput.value.trim();
+      const token = el.sheetTokenInput.value.trim();
+      if (url && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+        showToast('網址格式不對，應該是 https://script.google.com/…/exec', 4000);
+        return;
+      }
+      shelf.sheet = { url, token };
+      saveJSON(SHEET_KEY, shelf.sheet);
+      shelf.item = null;
+      renderItem();
+      renderDbStatus();
+      if (!url) { showToast('已改用本機匯入的資料'); return; }
+      try {
+        el.dbStatus.textContent = '連線測試中…';
+        const r = await sheetGet({ action: 'ping' });
+        el.sheetPanel.classList.add('hidden');
+        showToast(`已連上試算表，共 ${r.count} 筆商品`);
+      } catch (e) {
+        showToast('連線失敗：' + (e.message || '請確認網址與密碼'), 4500);
+      } finally {
+        renderDbStatus();
+      }
+    }
+
+    function loadJSON(key, fallback) {
+      try {
+        const v = JSON.parse(localStorage.getItem(key) || 'null');
+        return v == null ? fallback : v;
+      } catch (e) { return fallback; }
+    }
+    function saveJSON(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) {
+        showToast('手機儲存空間不足，資料未能保存');
+        return false;
+      }
+    }
+
+    function loadTab() {
+      try { return localStorage.getItem(TAB_KEY) || 'price'; } catch (e) { return 'price'; }
+    }
+    function switchTab(tab) {
+      if (tab !== 'shelf') tab = 'price';
+      el.tabPrice.classList.toggle('hidden', tab !== 'price');
+      el.tabShelf.classList.toggle('hidden', tab !== 'shelf');
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('bg-slate-900', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-600', !active);
+      });
+      try { localStorage.setItem(TAB_KEY, tab); } catch (e) {}
+      if (tab === 'shelf') renderShelfPreview();
+    }
+
+    function normHeader(h) {
+      return String(h == null ? '' : h).trim().toLowerCase().replace(/\s+/g, '');
+    }
+
+    // Convert sheet rows (array of objects keyed by header) into our item shape
+    function rowsToItems(rows) {
+      if (!rows.length) return { items: [], missing: DB_COLUMNS.map(c => c.label) };
+      const headers = Object.keys(rows[0]);
+      const map = {};
+      DB_COLUMNS.forEach(col => {
+        const h = headers.find(hd => col.aliases.includes(normHeader(hd)));
+        if (h) map[col.key] = h;
+      });
+      const missing = DB_COLUMNS.filter(c => !map[c.key]).map(c => c.label);
+      const items = rows.map(r => {
+        const it = {};
+        DB_COLUMNS.forEach(col => {
+          it[col.key] = map[col.key] != null ? String(r[map[col.key]] == null ? '' : r[map[col.key]]).trim() : '';
+        });
+        return it;
+      }).filter(it => it.sku);
+      return { items, missing };
+    }
+
+    async function importDbFile(file) {
+      if (!window.XLSX) {
+        showToast('Excel 讀取元件尚未載入，請確認網路後重新整理');
+        return;
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array', codepage: 65001 });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+        const { items, missing } = rowsToItems(rows);
+        if (!items.length) {
+          showToast('找不到 SKU 欄位或資料，請對照「下載範本」的欄位名稱', 4000);
+          return;
+        }
+        shelf.db = { items, fileName: file.name, importedAt: new Date().toISOString() };
+        saveJSON(SHELF_DB_KEY, shelf.db);
+        shelf.item = null;
+        renderItem();
+        renderDbStatus();
+        const warn = missing.filter(m => m !== 'SKU');
+        showToast(`已匯入 ${items.length} 筆商品` + (warn.length ? `（缺少欄位：${warn.join('、')}）` : ''), 4000);
+      } catch (e) {
+        showToast('匯入失敗：' + (e.message || '檔案格式無法讀取'));
+      }
+    }
+
+    function renderDbStatus() {
+      const online = sheetMode();
+      el.importLabel.classList.toggle('hidden', online);
+      el.localDbActions.classList.toggle('hidden', online);
+      if (online) {
+        el.dbStatus.textContent = 'Google 試算表（即時同步）';
+        return;
+      }
+      const n = shelf.db.items.length;
+      el.dbStatus.textContent = n ? `${n} 筆商品・${shelf.db.fileName}` : '尚未匯入資料';
+      el.logCount.textContent = String(shelf.log.length);
+    }
+
+    function csvEscape(v) {
+      const s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function downloadCsv(filename, header, rows) {
+      const lines = [header, ...rows].map(r => r.map(csvEscape).join(','));
+      // BOM so Excel opens the Chinese text correctly
+      const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+    function stamp() {
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+    }
+
+    function findItems(q) {
+      const needle = q.trim().toUpperCase();
+      if (!needle) return [];
+      const exact = shelf.db.items.filter(it => it.sku.toUpperCase() === needle);
+      if (exact.length) return exact;
+      return shelf.db.items.filter(it =>
+        it.sku.toUpperCase().includes(needle) || (it.code && it.code.toUpperCase() === needle)
+      ).slice(0, 8);
+    }
+
+    // "1,280.00" / "$1280" / "NT$ 1,280" -> "1280" (drop decimals, keep whole dollars)
+    function normalizePrice(v) {
+      const n = parseFloat(String(v == null ? '' : v).replace(/[^\d.]/g, ''));
+      return isFinite(n) ? String(Math.round(n)) : '';
+    }
+
+    function selectItem(it) {
+      it.price = normalizePrice(it.price);
+      shelf.item = it;
+      el.skuMatches.classList.add('hidden');
+      el.skuMatches.innerHTML = '';
+      el.pageInput.value = '';
+      renderItem();
+    }
+
+    async function searchSku() {
+      if (!el.skuInput.value.trim()) return;
+      let results;
+      if (sheetMode()) {
+        if (shelf.busy) return;
+        shelf.busy = true;
+        el.skuMatches.classList.remove('hidden');
+        el.skuMatches.innerHTML = '<div class="text-sm text-slate-500">查詢中…</div>';
+        try {
+          results = (await sheetGet({ action: 'lookup', sku: el.skuInput.value.trim() })).items || [];
+        } catch (e) {
+          el.skuMatches.innerHTML = '';
+          el.skuMatches.classList.add('hidden');
+          showToast('查詢失敗：' + (e.message || '請檢查網路'), 4000);
+          return;
+        } finally {
+          shelf.busy = false;
+        }
+      } else {
+        if (!shelf.db.items.length) {
+          showToast('請先匯入商品資料庫，或在「試算表設定」連上 Google 試算表', 3500);
+          return;
+        }
+        results = findItems(el.skuInput.value);
+      }
+      el.skuMatches.innerHTML = '';
+      if (!results.length) {
+        shelf.item = null;
+        renderItem();
+        el.skuMatches.classList.remove('hidden');
+        el.skuMatches.innerHTML = '<div class="text-sm text-rose-600 font-semibold">查無此 SKU</div>';
+        return;
+      }
+      if (results.length === 1) {
+        selectItem(results[0]);
+        return;
+      }
+      shelf.item = null;
+      renderItem();
+      el.skuMatches.classList.remove('hidden');
+      const hint = document.createElement('div');
+      hint.className = 'text-xs text-slate-500';
+      hint.textContent = `找到 ${results.length} 筆相符，請點選：`;
+      el.skuMatches.appendChild(hint);
+      results.forEach(it => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'text-left px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm active:scale-[0.99]';
+        b.textContent = `${it.sku}｜${it.name} ${it.color}`;
+        b.addEventListener('click', () => selectItem(it));
+        el.skuMatches.appendChild(b);
+      });
+    }
+
+    function renderItem() {
+      const it = shelf.item;
+      el.itemCard.classList.toggle('hidden', !it);
+      if (it) {
+        el.fSku.textContent = it.sku;
+        el.fBrand.textContent = it.brand || '—';
+        el.fModel.textContent = it.model || '—';
+        el.fCode.textContent = it.code || '—';
+        el.fName.textContent = it.name || '—';
+        el.fColor.textContent = it.color || '—';
+        el.fPrice.textContent = it.price ? formatPriceText(it.price) : '—';
+        el.fLocation.textContent = it.location || '—';
+      }
+      renderShelfPreview();
+    }
+
+    async function confirmMove() {
+      const it = shelf.item;
+      if (!it || shelf.busy) return;
+      const to = el.newLocationInput.value.trim() || '展示區';
+      const from = it.location || '';
+      if (sheetMode()) {
+        shelf.busy = true;
+        el.moveBtn.disabled = true;
+        try {
+          const r = await sheetPost({ action: 'move', sku: it.sku, to, page: el.pageInput.value.trim() });
+          it.location = (r.item && r.item.location) || to;
+          renderItem();
+          showToast(`${it.sku} 已從「${from || '未填'}」移到「${it.location}」，試算表已更新`);
+        } catch (e) {
+          showToast('寫入試算表失敗：' + (e.message || '請重試'), 4000);
+        } finally {
+          shelf.busy = false;
+          el.moveBtn.disabled = false;
+        }
+        return;
+      }
+      it.location = to;
+      saveJSON(SHELF_DB_KEY, shelf.db);
+      shelf.log.unshift({
+        time: new Date().toLocaleString('zh-TW', { hour12: false }),
+        sku: it.sku, name: it.name, color: it.color,
+        page: el.pageInput.value.trim(), from, to
+      });
+      shelf.log = shelf.log.slice(0, 2000);
+      saveJSON(SHELF_LOG_KEY, shelf.log);
+      renderItem();
+      renderDbStatus();
+      showToast(`${it.sku} 已從「${from || '未填'}」移到「${to}」`);
+    }
+
+    function renderFieldPicker() {
+      el.fieldPicker.innerHTML = '';
+      SMALL_FIELDS.forEach(f => {
+        const idx = shelf.fields.indexOf(f.key);
+        const on = idx >= 0;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = on
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-transparent';
+        b.textContent = on ? `${idx + 1}. ${f.label}` : f.label;
+        b.addEventListener('click', () => {
+          shelf.fields = on ? shelf.fields.filter(k => k !== f.key) : [...shelf.fields, f.key];
+          saveJSON(SHELF_FIELDS_KEY, shelf.fields);
+          renderFieldPicker();
+          renderShelfPreview();
+        });
+        el.fieldPicker.appendChild(b);
+      });
+    }
+
+    function fitFont(ctx, text, maxW, start, min, weight, family) {
+      let size = start;
+      ctx.font = `${weight} ${size}px ${family}`;
+      while (ctx.measureText(text).width > maxW && size > min) {
+        size -= 1;
+        ctx.font = `${weight} ${size}px ${family}`;
+      }
+      return size;
+    }
+
+    // Shelf label: top third = small clerk info, bottom two thirds = price
+    function renderShelfPreview() {
+      const canvas = el.shelfCanvas;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      if (state.flip180) {
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(Math.PI);
+        ctx.translate(-W / 2, -H / 2);
+      }
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const it = shelf.item || { name: '品名範例', color: '顏色', price: '' };
+      const page = shelf.item ? el.pageInput.value.trim() : '12';
+      const topH = Math.round(H / 3);   // 32 px ≈ 4 mm
+      const family = 'Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+
+      const small = shelf.fields
+        .map(k => SMALL_FIELDS.find(f => f.key === k))
+        .filter(Boolean)
+        .map(f => f.get(it, page))
+        .filter(Boolean)
+        .join('  ');
+      if (small) {
+        fitFont(ctx, small, W - 12, 22, 12, 700, family);
+        ctx.fillText(small, W / 2, topH / 2 + 1);
+      }
+
+      const priceText = formatPriceText(it.price);
+      let size = fitFont(ctx, priceText, W - 16, 60, 22, 800, family);
+      ctx.fillText(priceText, W / 2, topH + (H - topH) / 2 + 2);
+      ctx.restore();
+    }
+
+    function updateShelfCopiesUI() {
+      el.shelfCopyDisplay.textContent = String(shelf.copies);
+      if (!state.isPrinting) el.shelfPrintLabel.textContent = `列印上架貼紙 (${shelf.copies} 張)`;
+    }
+
+    async function printShelfLabel() {
+      if (!shelf.item) {
+        showToast('請先查詢並選擇商品');
+        return;
+      }
+      if (!/\d/.test(shelf.item.price || '')) {
+        showToast('這個商品沒有價格資料');
+        return;
+      }
+      renderShelfPreview();
+      const ok = await printCanvas(el.shelfCanvas, shelf.copies, el.shelfPrintBtn, el.shelfPrintLabel);
+      if (ok) showToast(`已列印 ${shelf.copies} 張上架貼紙（${shelf.item.sku}）`);
+    }
+
+    function initShelf() {
+      Object.assign(el, {
+        tabPrice: document.getElementById('tabPrice'),
+        tabShelf: document.getElementById('tabShelf'),
+        importLabel: document.getElementById('importLabel'),
+        localDbActions: document.getElementById('localDbActions'),
+        sheetSettingsBtn: document.getElementById('sheetSettingsBtn'),
+        sheetPanel: document.getElementById('sheetPanel'),
+        sheetUrlInput: document.getElementById('sheetUrlInput'),
+        sheetTokenInput: document.getElementById('sheetTokenInput'),
+        sheetSaveBtn: document.getElementById('sheetSaveBtn'),
+        dbStatus: document.getElementById('dbStatus'),
+        dbFileInput: document.getElementById('dbFileInput'),
+        downloadTemplateBtn: document.getElementById('downloadTemplateBtn'),
+        exportDbBtn: document.getElementById('exportDbBtn'),
+        exportLogBtn: document.getElementById('exportLogBtn'),
+        logCount: document.getElementById('logCount'),
+        skuForm: document.getElementById('skuForm'),
+        skuInput: document.getElementById('skuInput'),
+        skuMatches: document.getElementById('skuMatches'),
+        itemCard: document.getElementById('itemCard'),
+        fSku: document.getElementById('fSku'),
+        fBrand: document.getElementById('fBrand'),
+        fModel: document.getElementById('fModel'),
+        fCode: document.getElementById('fCode'),
+        fName: document.getElementById('fName'),
+        fColor: document.getElementById('fColor'),
+        fPrice: document.getElementById('fPrice'),
+        fLocation: document.getElementById('fLocation'),
+        pageInput: document.getElementById('pageInput'),
+        newLocationInput: document.getElementById('newLocationInput'),
+        moveBtn: document.getElementById('moveBtn'),
+        shelfCanvas: document.getElementById('shelfCanvas'),
+        fieldPicker: document.getElementById('fieldPicker'),
+        shelfMinusBtn: document.getElementById('shelfMinusBtn'),
+        shelfPlusBtn: document.getElementById('shelfPlusBtn'),
+        shelfCopyDisplay: document.getElementById('shelfCopyDisplay'),
+        shelfPrintBtn: document.getElementById('shelfPrintBtn'),
+        shelfPrintLabel: document.getElementById('shelfPrintLabel')
+      });
+
+      const db = loadJSON(SHELF_DB_KEY, null);
+      if (db && Array.isArray(db.items)) shelf.db = db;
+      const log = loadJSON(SHELF_LOG_KEY, []);
+      if (Array.isArray(log)) shelf.log = log;
+      const fields = loadJSON(SHELF_FIELDS_KEY, null);
+      if (Array.isArray(fields)) shelf.fields = fields.filter(k => SMALL_FIELDS.some(f => f.key === k));
+      const conn = loadJSON(SHEET_KEY, null);
+      if (conn && typeof conn.url === 'string') shelf.sheet = { url: conn.url, token: conn.token || '' };
+      el.sheetUrlInput.value = shelf.sheet.url;
+      el.sheetTokenInput.value = shelf.sheet.token;
+      el.sheetSettingsBtn.addEventListener('click', () => el.sheetPanel.classList.toggle('hidden'));
+      el.sheetSaveBtn.addEventListener('click', saveSheetSettings);
+
+      document.querySelectorAll('.tab-btn').forEach(btn =>
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+      el.dbFileInput.addEventListener('change', () => {
+        const f = el.dbFileInput.files && el.dbFileInput.files[0];
+        if (f) importDbFile(f);
+        el.dbFileInput.value = '';
+      });
+      el.downloadTemplateBtn.addEventListener('click', () => {
+        downloadCsv('商品資料庫範本.csv', DB_COLUMNS.map(c => c.label), [
+          ['A1001', '範例廠牌', 'X-100', '4710000000017', '雪紡洋裝', '黑色', '1280', '存貨區']
+        ]);
+      });
+      el.exportDbBtn.addEventListener('click', () => {
+        if (!shelf.db.items.length) { showToast('目前沒有資料可匯出'); return; }
+        downloadCsv(`商品資料庫_${stamp()}.csv`, DB_COLUMNS.map(c => c.label),
+          shelf.db.items.map(it => DB_COLUMNS.map(c => it[c.key])));
+      });
+      el.exportLogBtn.addEventListener('click', () => {
+        if (!shelf.log.length) { showToast('目前沒有上架紀錄'); return; }
+        downloadCsv(`上架紀錄_${stamp()}.csv`, ['時間', 'SKU', '品名', '顏色', '存貨本頁碼', '原位置', '新位置'],
+          shelf.log.map(r => [r.time, r.sku, r.name, r.color, r.page, r.from, r.to]));
+      });
+      el.skuForm.addEventListener('submit', e => { e.preventDefault(); searchSku(); });
+      el.pageInput.addEventListener('input', () => {
+        el.pageInput.value = el.pageInput.value.replace(/[^\dA-Za-z-]/g, '').slice(0, 6);
+        renderShelfPreview();
+      });
+      el.moveBtn.addEventListener('click', confirmMove);
+      el.shelfMinusBtn.addEventListener('click', () => { if (shelf.copies > 1) { shelf.copies--; updateShelfCopiesUI(); } });
+      el.shelfPlusBtn.addEventListener('click', () => { if (shelf.copies < 99) { shelf.copies++; updateShelfCopiesUI(); } });
+      el.shelfPrintBtn.addEventListener('click', printShelfLabel);
+
+      renderDbStatus();
+      renderFieldPicker();
+      renderItem();
+      updateShelfCopiesUI();
+    }
+
     // Init
     window.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) lucide.createIcons();
@@ -717,9 +1366,11 @@
       renderLabelPreview();
       updateCopiesUI();
       renderHistory();
+      initShelf();
+      switchTab(loadTab());
       // Redraw once the web font has loaded so the preview and printed label use the same glyphs
       if (document.fonts && document.fonts.load) {
-        document.fonts.load('800 62px Inter').then(renderLabelPreview).catch(() => {});
+        document.fonts.load('800 62px Inter').then(() => { renderLabelPreview(); renderShelfPreview(); }).catch(() => {});
       }
     });
   </script>
