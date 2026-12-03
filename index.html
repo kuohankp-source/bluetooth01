@@ -831,13 +831,13 @@
     const SMALL_FIELDS = [
       { key: 'page', label: '頁碼', get: (it, page) => /^\d+$/.test(page) ? 'P' + page : page },
       { key: 'name3', label: '品名(前3字)', get: it => Array.from(String(it.name || '')).slice(0, 3).join('') },
-      { key: 'color', label: '顏色', get: it => it.color || '' },
+      { key: 'color3', label: '顏色(前3字)', get: it => Array.from(String(it.color || '')).slice(0, 3).join('') },
       { key: 'brand', label: '廠牌', get: it => it.brand || '' },
       { key: 'model', label: '型號', get: it => it.model || '' },
       { key: 'size', label: '尺寸', get: it => it.size && it.size !== '一般' ? it.size : '' },
       { key: 'sku', label: 'SKU', get: it => it.sku || '' }
     ];
-    const DEFAULT_SMALL_FIELDS = ['page', 'name3', 'color'];
+    const DEFAULT_SMALL_FIELDS = ['page', 'name3', 'color3'];
 
     const shelf = {
       fields: DEFAULT_SMALL_FIELDS.slice(),
@@ -1146,7 +1146,7 @@
       });
 
       const fields = loadJSON(SHELF_FIELDS_KEY, null);
-      if (Array.isArray(fields)) shelf.fields = fields.filter(k => SMALL_FIELDS.some(f => f.key === k));
+      if (Array.isArray(fields)) shelf.fields = fields.map(k => k === 'color' ? 'color3' : k).filter(k => SMALL_FIELDS.some(f => f.key === k));
       const conn = loadJSON(SHEET_KEY, null);
       if (conn && conn.url) shelf.url = conn.url;
       el.sheetUrlInput.value = (conn && conn.url) || '';
