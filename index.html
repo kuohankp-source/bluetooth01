@@ -808,7 +808,7 @@
     // Fixed small print on the top third of the shelf label: page, first 3 chars of name and colour
     const first3 = v => Array.from(String(v || '')).slice(0, 3).join('');
     function smallText(it) {
-      return [String(it.page || '').trim(), first3(it.name), first3(it.color)].filter(Boolean).join('  ');
+      return [String(it.page || '').trim(), first3(it.name), first3(it.color)].filter(Boolean).join('   ');
     }
 
     const shelf = {
@@ -1000,8 +1000,11 @@
 
       const small = smallText(it);
       if (small) {
-        fitFont(ctx, small, W - 12, 22, 12, 700, family);
+        // Medium weight + 1 dot letter spacing so strokes don't merge as thermal paper ages
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
+        fitFont(ctx, small, W - 12, 22, 12, 500, family);
         ctx.fillText(small, W / 2, topH / 2 + 1);
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
       }
 
       const priceText = formatPriceText(it.price);
