@@ -4,8 +4,8 @@
 // The whole catalog is kept on the device in 16 packs. A lookup reads one small Firestore document (meta) and
 // downloads only the packs that changed, so it is quick, always current, and also finds partial SKUs.
 const Products = (() => {
-  // Until every device is switched over, turn Firebase on per device: open the app once with ?firebase=1 (off: ?firebase=0)
-  const FIREBASE_DEFAULT = false;
+  // One device can be switched back to the sheet by opening the app once with ?firebase=0 (on again: ?firebase=1)
+  const FIREBASE_DEFAULT = true;
   const FLAG_KEY = 'p15_firebase_v1';
   const FIREBASE_WAIT_MS = 3000;
   const SHEET_WAIT_MS = 20000;
@@ -182,5 +182,5 @@ const Products = (() => {
     if (enabled() && Backend.deviceToken()) refresh().catch(() => {});
   }
 
-  return { find, start };
+  return { enabled, find, start };
 })();

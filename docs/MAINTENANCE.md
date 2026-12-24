@@ -42,7 +42,7 @@
 | `index.html` | 店員用的 App（畫面、藍牙列印流程，免建置）。Tailwind、Lucide 圖示、Google 字型由 CDN 載入。 |
 | `stickers.js` | 三種貼紙的版面（標價、上架第一張、上架第二張 QR）。App 與列印紀錄頁共用。 |
 | `backend.js` | Apps Script 網址（`SHEET_API`）、裝置 token、呼叫後端。 |
-| `products.js` | 查商品：Firebase → 試算表 → 裝置裡存的資料。目前預設關閉 Firebase，見 [`FIREBASE.md`](FIREBASE.md)。 |
+| `products.js` | 查商品：Firebase → 試算表 → 裝置裡存的資料。見 [`FIREBASE.md`](FIREBASE.md)。 |
 | `scanner.js` | 鏡頭掃 QR：優先用 Chrome 內建功能，沒有時改用 `vendor/jsQR`。只讀白框內的畫面，讀到的文字交給 `index.html` 處理。 |
 | `print-log.js` | 列印紀錄的裝置暫存與補傳。 |
 | `reprice.js` | 「改價」分頁：勾選、整批列印、中斷後接著印、回報結果。 |
