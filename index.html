@@ -975,7 +975,9 @@
         el.dbStatus.textContent = '裝置尚未啟用';
       } else {
         const label = Backend.deviceLabel();
-        const source = found && found.source !== 'sheet' ? `商品資料 ${formatSyncTime(found.syncedAt)}` : 'Google 試算表';
+        let source = 'Google 試算表';
+        if (found && found.source !== 'sheet') source = `商品資料 ${formatSyncTime(found.syncedAt)}`;
+        else if (Products.enabled()) source = found ? 'Google 試算表（備援）' : '商品資料';
         el.dbStatus.textContent = source + (label ? `・${label}` : '');
       }
     }
