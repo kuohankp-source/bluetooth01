@@ -1,4 +1,4 @@
-// Product lookup for index.html. The rest of the app only uses Products.find(), so the data source can be swapped here.
+// Product lookup for index.html. The rest of the app only uses Products.find() and findMany(), so the data source can be swapped here.
 //
 // Order: Firebase → the Google Sheet (Backend) → the copy saved on this device.
 // The whole catalog is kept on the device in 16 packs. A lookup reads one small Firestore document (meta) and
@@ -9,6 +9,8 @@ const Products = (() => {
   const FLAG_KEY = 'p15_firebase_v1';
   const FIREBASE_WAIT_MS = 3000;
   const SHEET_WAIT_MS = 20000;
+  const LIST_WAIT_MS = 10000; // a whole list may wait longer: the sheet takes seconds for each SKU
+  const SHEET_PARALLEL = 4;
   const REQUEST_WAIT_MS = 15000;
   const SIGN_IN_GAP_MS = 10 * 60 * 1000;
   const MAX_PARTIAL = 8;
@@ -177,10 +179,49 @@ const Products = (() => {
     }
   }
 
+  /**
+   * Whole SKUs only, in upper case. Returns { found: Map sku -> [items], source, syncedAt } without the unknown ones.
+   * Same sources as find(); throws when none can answer.
+   */
+  async function findMany(skus) {
+    const saved = source => {
+      const wanted = new Set(skus);
+      const found = new Map();
+      Object.values(catalog.packs).flatMap(p => p.items).forEach(it => {
+        if (wanted.has(it.sku)) found.set(it.sku, [...(found.get(it.sku) || []), { ...it }]);
+      });
+      return { found, source, syncedAt: catalog.syncedAt };
+    };
+    if (enabled()) {
+      try {
+        await within(refresh(), LIST_WAIT_MS);
+        return saved('firebase');
+      } catch (e) {
+        if (e.code === 'device_invalid') throw e;
+      }
+    }
+    try {
+      const found = new Map();
+      const queue = [...skus];
+      await Promise.all(Array.from({ length: SHEET_PARALLEL }, async () => {
+        while (queue.length) {
+          const sku = queue.shift();
+          const r = await within(Backend.get({ action: 'lookup', sku }), SHEET_WAIT_MS);
+          const hits = (r.items || []).filter(it => it.sku.trim().toUpperCase() === sku);
+          if (hits.length) found.set(sku, hits);
+        }
+      }));
+      return { found, source: 'sheet' };
+    } catch (e) {
+      if (e.code || !enabled() || !catalog || catalog.owner !== Backend.deviceToken()) throw e;
+      return saved('device');
+    }
+  }
+
   // Sign in and download ahead of the first lookup
   function start() {
     if (enabled() && Backend.deviceToken()) refresh().catch(() => {});
   }
 
-  return { enabled, find, start };
+  return { enabled, find, findMany, start };
 })();
