@@ -1,0 +1,93 @@
+plugins { id 'com.android.application' }
+
+// The signing key lives outside this public repository. Pass its settings file with
+//   -PsigningFile=/path/to/signing.properties   (storeFile next to it, storePassword, keyAlias, keyPassword)
+def signing = new Properties()
+if (project.hasProperty('signingFile')) {
+    file(project.property('signingFile')).withInputStream { signing.load(it) }
+}
+
+android {
+    namespace 'io.github.kuohankp.p15label'
+    compileSdk 36
+
+    defaultConfig {
+        // Never change the id or the signing key: Android would treat the update as another app
+        applicationId 'io.github.kuohankp.p15label'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+
+    flavorDimensions = ['web']
+    productFlavors {
+        // Shop version: shows the live website, so web changes need no new APK
+        store {
+            dimension 'web'
+            buildConfigField 'String', 'START_URL', '"https://kuohankp-source.github.io/bluetooth01/"'
+        }
+        // Printer and camera test: web files packed into the APK, sample products, no backend
+        trial {
+            dimension 'web'
+            versionNameSuffix '-test'
+            buildConfigField 'String', 'START_URL', '"https://appassets.androidplatform.net/index.html"'
+        }
+    }
+
+    signingConfigs {
+        if (signing.storeFile) {
+            release {
+                storeFile new File(file(project.property('signingFile')).parentFile, signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.findByName('release')
+        }
+    }
+
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions { unitTests.includeAndroidResources = true }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'androidx.test:core:1.6.1'
+}
+
+// Pack the website into the trial version. -PwebDir points at another checkout if needed.
+def webDir = file(project.findProperty('webDir') ?: "$rootDir/..")
+def trialWeb = tasks.register('trialWeb', Sync) {
+    from(webDir) {
+        include 'index.html', '*.js', 'vendor/**', 'icons/**'
+        exclude 'sw.js'
+    }
+    from('src/trial/web')
+    into layout.buildDirectory.dir('trialWeb')
+    filesMatching('index.html') {
+        filter { line ->
+            line.contains('<script src="print-log.js">') ? line + '\n  <script src="trial.js"></script>' : line
+        }
+    }
+    doLast {
+        if (!new File(destinationDir, 'index.html').text.contains('trial.js')) {
+            throw new GradleException('print-log.js was not found in index.html, so trial.js could not be added')
+        }
+    }
+}
+android.sourceSets.trial.assets.srcDir(layout.buildDirectory.dir('trialWeb'))
+tasks.configureEach { t ->
+    if (t.name.contains('Trial') && (t.name.contains('Assets') || t.name.toLowerCase().contains('lint'))) t.dependsOn(trialWeb)
+}
