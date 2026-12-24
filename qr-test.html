@@ -27,6 +27,8 @@
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     label { font-size: 13px; color: #475569; display: grid; gap: 4px; }
     input, select { width: 100%; min-width: 0; border: 2px solid #e2e8f0; background: #f8fafc; color: #0f172a; padding: 9px 12px; font-size: 18px; font-weight: 600; }
+    .marks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .marks button[aria-pressed=true] { background: #0f172a; color: #fff; }
     .label-card { border: 1px dashed #cbd5e1; border-radius: 12px; padding: 12px; margin-top: 12px; display: grid; gap: 10px; }
     .label-card strong { font-size: 14px; }
     canvas.sticker { width: 100%; height: auto; display: block; border: 1px solid #cbd5e1; border-radius: 6px; image-rendering: pixelated; }
@@ -61,9 +63,14 @@
       <label>SKU
         <input id="skuInput" value="S307" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" />
       </label>
-      <label>型號（可留空）
-        <input id="modelInput" value="SF7A" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+      <label>標記（可留白）
+        <input id="markInput" value="大" maxlength="6" autocomplete="off" spellcheck="false" />
       </label>
+      <div class="marks" role="group" aria-label="常用標記">
+        <button type="button" class="light" data-mark="大">大</button>
+        <button type="button" class="light" data-mark="小">小</button>
+        <button type="button" class="light" data-mark="">留白</button>
+      </div>
       <label>列印濃度
         <select id="densitySelect">
           <option value="1">淡 (1)</option>
@@ -149,7 +156,7 @@
     }
   }
 
-  function drawSticker({ canvas, dots }, sku, model) {
+  function drawSticker({ canvas, dots }, sku, mark) {
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, LABEL_W, LABEL_H);
@@ -180,18 +187,19 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     fitFont(ctx, sku, textW, 48, 14, 600);
-    ctx.fillText(sku, cx, model ? 38 : LABEL_H / 2 + 2, textW);
-    if (model) {
-      fitFont(ctx, model, textW, 24, 12, 500);
-      ctx.fillText(model, cx, 74, textW);
+    ctx.fillText(sku, cx, mark ? 34 : LABEL_H / 2 + 2, textW);
+    if (mark) {
+      fitFont(ctx, mark, textW, 32, 14, 600);
+      ctx.fillText(mark, cx, 74, textW);
     }
     ctx.restore();
   }
 
   function renderStickers() {
     const sku = cleanSku($('skuInput').value);
-    const model = $('modelInput').value.trim().toUpperCase();
-    Object.values(LAYOUTS).forEach(l => drawSticker(l, sku, model));
+    const mark = $('markInput').value.trim();
+    document.querySelectorAll('[data-mark]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mark === mark));
+    Object.values(LAYOUTS).forEach(l => drawSticker(l, sku, mark));
     updateButtons();
   }
 
@@ -491,7 +499,11 @@
   // ===================== Init =====================
   $('skuInput').addEventListener('input', renderStickers);
   $('skuInput').addEventListener('change', () => { $('skuInput').value = cleanSku($('skuInput').value); });
-  $('modelInput').addEventListener('input', renderStickers);
+  $('markInput').addEventListener('input', renderStickers);
+  document.querySelectorAll('[data-mark]').forEach(b => b.addEventListener('click', () => {
+    $('markInput').value = b.dataset.mark;
+    renderStickers();
+  }));
   $('connectBtn').addEventListener('click', connectPrinter);
   $('printSmallBtn').addEventListener('click', () => printStickers([LAYOUTS.small]));
   $('printLargeBtn').addEventListener('click', () => printStickers([LAYOUTS.large]));

@@ -42,7 +42,7 @@
 | `index.html` | 整個 App（HTML + CSS + JavaScript 單一檔案，免建置）。Tailwind、Lucide 圖示、Google 字型由 CDN 載入。 |
 | `manifest.webmanifest` | 可安裝 App 的設定：名稱、圖示、獨立視窗、scope `/bluetooth01/`。 |
 | `sw.js` | Service worker：離線快取 App 本身與 CDN 資源；不快取商品查詢。 |
-| `qr-test.html` | QR 貼紙測試頁（第二張貼紙）：手動輸入 SKU 與型號，列印 8 mm／10.5 mm 兩種 QR，並可用鏡頭試掃。與 `index.html` 不共用程式碼，店員畫面沒有連結。測試結束後可整頁移除。 |
+| `qr-test.html` | QR 貼紙測試頁（第二張貼紙）：手動輸入 SKU 與標記（大、小或其他短字，可留白），列印 8 mm／10.5 mm 兩種 QR，並可用鏡頭試掃。與 `index.html` 不共用程式碼，店員畫面沒有連結。測試結束後可整頁移除。 |
 | `vendor/` | 測試頁用的 QR 產生（qrcode-generator，MIT）與備援掃描程式（jsQR，Apache-2.0）。 |
 | `icons/` | App 圖示（192、512、maskable 512、Apple 180）。 |
 | `google-apps-script/Code.gs` | 商品查詢後端，貼在商品試算表的 Apps Script 中部署。 |
