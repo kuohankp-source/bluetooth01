@@ -1,6 +1,6 @@
 # P15 價格貼紙快印：維護手冊
 
-最後更新：2026-12-04
+最後更新：2026-12-24
 
 本手冊給負責維護這個 App 的人看，說明系統由哪些部分組成、資料怎麼流動、常見修改要改哪裡，以及出問題時怎麼查。門市人員的操作請看《門市人員使用手冊》。
 
@@ -17,7 +17,7 @@
 | 執行環境 | Android 的 **Chrome**（網頁藍牙只有 Chrome 支援；iPhone 不支援） |
 | 商品資料 | Google 試算表「A01店面標籤列印」的「商品」工作表 |
 | 裝置驗證 | 沿用「店面知識系統」的裝置登記（`devices` 工作表） |
-| 後端 | 綁在商品試算表上的 Google Apps Script 網頁應用程式（唯讀） |
+| 後端 | 綁在商品試算表上的 Google Apps Script 網頁應用程式：查商品（唯讀）、寫入與讀取「列印紀錄」 |
 
 ```
  店內 Android 裝置（Chrome / 已安裝的 App）
@@ -39,11 +39,15 @@
 
 | 檔案 | 說明 |
 | :--- | :--- |
-| `index.html` | 整個 App（HTML + CSS + JavaScript 單一檔案，免建置）。Tailwind、Lucide 圖示、Google 字型由 CDN 載入。 |
+| `index.html` | 店員用的 App（畫面、藍牙列印流程，免建置）。Tailwind、Lucide 圖示、Google 字型由 CDN 載入。 |
+| `stickers.js` | 三種貼紙的版面（標價、上架第一張、上架第二張 QR）。App 與列印紀錄頁共用。 |
+| `backend.js` | Apps Script 網址（`SHEET_API`）、裝置 token、呼叫後端。 |
+| `print-log.js` | 列印紀錄的裝置暫存與補傳。 |
+| `log.html` | 列印紀錄查詢頁，給店長用。店員 App 沒有連結。 |
 | `manifest.webmanifest` | 可安裝 App 的設定：名稱、圖示、獨立視窗、scope `/bluetooth01/`。 |
 | `sw.js` | Service worker：離線快取 App 本身與 CDN 資源；不快取商品查詢。 |
 | `qr-test.html` | QR 貼紙測試頁（第二張貼紙）：手動輸入 SKU 與標記（大、小或其他短字，可留白），列印 8 mm／10.5 mm 兩種 QR，並可用鏡頭試掃。與 `index.html` 不共用程式碼，店員畫面沒有連結。測試結束後可整頁移除。 |
-| `vendor/` | 測試頁用的 QR 產生（qrcode-generator，MIT）與備援掃描程式（jsQR，Apache-2.0）。 |
+| `vendor/` | QR 產生（qrcode-generator，MIT；App 也使用，不可移除）與測試頁的備援掃描程式（jsQR，Apache-2.0）。 |
 | `icons/` | App 圖示（192、512、maskable 512、Apple 180）。 |
 | `google-apps-script/Code.gs` | 商品查詢後端，貼在商品試算表的 Apps Script 中部署。 |
 | `README.md` | 早期的維護筆記與藍牙協議說明（與本手冊部分重複）。 |
@@ -62,9 +66,9 @@ GitHub Pages 設定位置：GitHub repo → Settings → Pages → Source「Depl
 
 1. 開啟「A01店面標籤列印」→ 擴充功能 → Apps Script，貼上新的 `Code.gs`，儲存。
 2. 部署 → **管理部署作業** → 編輯（鉛筆）→ 版本選「新版本」→ 部署。
-3. **不要按「新增部署作業」**，那會產生新網址，App 就會連到舊版或連不上。若網址真的變了，要更新 `index.html` 的 `DEFAULT_SHEET_API`。
+3. **不要按「新增部署作業」**，那會產生新網址，App 就會連到舊版或連不上。若網址真的變了，要更新 `backend.js` 的 `SHEET_API`。
 
-目前部署網址（寫在 `index.html` 的 `DEFAULT_SHEET_API`）：
+目前部署網址（寫在 `backend.js` 的 `SHEET_API`）：
 
 ```
 https://script.google.com/macros/s/AKfycbwPYSiRAY8FqdiqiB-Ce7CtkEa_7ux-Yfn6Zt4Ohri0tHx1BVMPk3djP9kYi8kFoSYcFA/exec
@@ -84,8 +88,9 @@ https://script.google.com/macros/s/AKfycbwPYSiRAY8FqdiqiB-Ce7CtkEa_7ux-Yfn6Zt4Oh
 | F | 尺寸 | 查詢結果顯示 |
 | G | 價格 | 貼紙大字；`1,280`、`$1280` 都可，小數會四捨五入；空白或負數時 App 拒印 |
 | H | 種類碼 | 目前未使用 |
-| I | 安全帽 | 目前未使用 |
+| I | 安全帽 | `Y` 才會套用 SF7 的預設標記 |
 | J | 存貨本頁碼 | 查詢結果；貼紙小字第一段（例如 `E07`）。目前只有安全帽有頁碼 |
+| （選填） | 標記 | 第二張貼紙的內部標記，例如 大、小，最多 6 字。可加在任一空欄。空白時，安全帽型號 SF7A 印「大」、SF7B 印「小」（`Code.gs` 的 `defaultMark_()`），其他留白 |
 
 - 表頭名稱由 `Code.gs` 的 `COLUMNS` 對照，也接受部分同義字（如 貨號、品牌、售價、頁碼）。**改表頭前先確認 `COLUMNS` 裡有對應名稱。**
 - 欄位順序可以調整，程式是依表頭名稱找欄位。
@@ -98,33 +103,53 @@ https://script.google.com/macros/s/AKfycbwPYSiRAY8FqdiqiB-Ce7CtkEa_7ux-Yfn6Zt4Oh
 - `Code.gs` 每次查詢都會開啟店面知識系統試算表（ID `1n-mmjrAKAPaqDUJbyx-R-F1glmZSWTUciqeU0jmkL0A`）的 `devices` 工作表，找 `token` 相符且 `active` 為 `TRUE` 的列，相符才回傳資料。token 可存明碼或 SHA-256 雜湊，兩種都會比對。結果快取 60 秒。
 - **停用裝置**：在 `devices` 把該列 `active` 改成 `FALSE`，或清空 `token`。知識系統與本 App 同時失效（本 App 最多延遲 60 秒）。
 - **新裝置**：先在知識系統用裝置碼登記，再開本 App 即可。
-- 若知識系統日後改了 localStorage 的鍵名，要同步修改 `index.html` 的 `KNOWLEDGE_DEVICE_TOKEN_KEY`／`KNOWLEDGE_DEVICE_INFO_KEY`。若知識系統搬到別的網域，本 App 將讀不到 token，需要改成自行登記裝置。
+- 若知識系統日後改了 localStorage 的鍵名，要同步修改 `backend.js` 的 `TOKEN_KEY`／`INFO_KEY`。若知識系統搬到別的網域，本 App 將讀不到 token，需要改成自行登記裝置。
 
 ### Apps Script API
 
 | 呼叫 | 回應 |
 | :--- | :--- |
 | `GET …/exec?action=ping&deviceToken=…` | `{ ok: true, device: {label, store}, count }` |
-| `GET …/exec?action=lookup&sku=E059&deviceToken=…` | `{ ok: true, items: [{sku, brand, model, name, color, size, price, page}] }` |
+| `GET …/exec?action=lookup&sku=E059&deviceToken=…` | `{ ok: true, items: [{sku, brand, model, name, color, size, price, page, mark}] }` |
+| `POST …/exec`，內容 `{action:"log", deviceToken, records:[…]}` | `{ ok: true, saved: [紀錄編號] }` |
+| `GET …/exec?action=logs&days=7&deviceToken=…`（`days=0` 為全部） | `{ ok: true, rows: […], prices: {SKU: 現價}, truncated }` |
 | token 無效或停用 | `{ ok: false, error: "device_invalid" }` |
 
 Apps Script 部署設定：執行身分「我」、存取權「所有人」。授權時需允許讀取兩份試算表。
 
+### 列印紀錄
+
+- 每次列印寫一列到同一份試算表的「列印紀錄」工作表，第一次收到紀錄時自動建立。欄位順序由 `Code.gs` 的 `LOG_HEADER` 決定，**請勿調換或刪除欄位**；要整理請另外複製一份。
+- 記錄列印時間、店、裝置、貼紙種類、SKU、品名、顏色、印出的價格、各種張數、是否重印、標籤機狀況。店和裝置來自 `devices` 工作表的 `store`、`label`，不是 App 自己填的。
+- 不記錄人名。Hank 決定用店、裝置、時間對照班表。
+- 紀錄先存在裝置（`p15_print_log_queue_v1`），後端確認後才刪除。斷網或後端尚未更新時會保留，恢復連線、重新開啟 App 或每 60 秒重試。重送靠「紀錄編號」去除重複。
+- 列印時間用「幾毫秒前印的」由伺服器回推，不受裝置時鐘不準影響。
+- 紀錄代表已送到標籤機，不保證印得清楚。標籤機回報缺紙、上蓋未關或過熱時會停止該次列印，並寫在「備註」。
+- 查詢頁：`https://kuohankp-source.github.io/bluetooth01/log.html`，需使用已登記的裝置與瀏覽器。最多往回讀 5000 列（`LOG_READ_LIMIT`），更早的請直接看試算表。
+
 ## 6. 貼紙版面
+
+三種版面都在 `stickers.js`。
 
 畫布為橫向 `240 × 96 px`（30 × 12 mm，203 DPI = 8 點／mm），列印前順時針旋轉 90° 成 `96 × 240`，再以灰階 < 140 轉黑白點陣。
 
-### 標價列印（`renderLabelPreview()`）
+### 標價列印（`drawPrice()`）
 
 - 內容：`$` + 金額，置中。
-- 字體：Times New Roman 一般粗細（`PRICE_FONT_FAMILY`），最大 `58 px × 字體大小設定`，太寬時自動縮小到最小 22 px。
+- 字體：Times New Roman 一般粗細（`PRICE_FONT`），最大 `58 px × 字體大小設定`，太寬時自動縮小到最小 22 px。
 - 千分位逗號：每次開啟都預設不勾選（刻意不記住）。
 
-### 上架貼紙（`renderShelfPreview()`）
+### 上架貼紙第一張：標價（`drawShelf()`）
 
 - 上方 1/3（32 px）：`smallText()` 產生「頁碼　品名前3字　顏色前3字」，中等字重 500、字距 1 px、段落間 3 個空白，最大 22 px。
 - 下方 2/3（64 px）：價格，Times New Roman 一般粗細，最大 48 px。
-- 格式固定，店員無法修改；要改請改 `smallText()` 與 `renderShelfPreview()`。
+- 格式固定，店員無法修改；要改請改 `smallText()` 與 `drawShelf()`。
+
+### 上架貼紙第二張：QR（`drawQr()`）
+
+- QR 只含 SKU（版本 1、容錯 H，最多 10 個英數字），旁邊是大字 SKU 與標記。
+- **不可印型號**，避免客人拿去網路比價；L 30 這類內襯尺寸也不印。
+- QR 大小：`QR_DOTS`，4 約 10.5 mm（目前），3 約 8 mm。
 
 ### 字型
 
@@ -135,11 +160,12 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 
 | 想改 | 改哪裡 |
 | :--- | :--- |
-| 價格前綴（例如 `NT$`） | `formatPriceText()` |
-| 標價列印價格大小 | `renderLabelPreview()` 中的 `58` |
-| 上架貼紙價格大小 | `renderShelfPreview()` 中 `fitFont(ctx, priceText, W - 24, 48, …)` 的 `48` |
+| 價格前綴（例如 `NT$`） | `formatPrice()` |
+| 標價列印價格大小 | `drawPrice()` 中的 `58` |
+| 上架貼紙價格大小 | `drawShelf()` 中 `fitFont(ctx, text, W - 24, 48, …)` 的 `48` |
 | 上架貼紙小字內容／字數 | `smallText()`、`first3()` |
-| 小字粗細與字距 | `renderShelfPreview()` 中的 `500` 與 `letterSpacing` |
+| QR 大小 | `stickers.js` 的 `QR_DOTS`（4 或 3） |
+| 小字粗細與字距 | `drawShelf()` 中的 `500` 與 `letterSpacing` |
 | 貼紙尺寸（例如 12 × 40 mm） | 兩個 `<canvas>` 的 `width`（毫米 × 8）與 `LABEL_LENGTH_PX` |
 | 黑白門檻 | `encodeBitmapForP15()` 中的 `gray < 140` |
 
@@ -158,7 +184,7 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 - 單張指令：濃度 `1F 70 02 <d>` → 喚醒 15 個 `00` → 啟用 `10 FF F1 02` → 點陣 `1D 76 30 00 wl wh hl hh <data>` → 定位到間隙 `1D 0C` → 結束 `10 FF F1 45`。
 - 印完等 RX 回傳首字元 `0xAA`／`'O'`／`'K'` 才印下一張（逾時 4.5 秒照樣繼續）。
 - RX `[0xFF, code]` 狀態：`01` 缺紙、`02` 上蓋未關、`03` 過熱、`04` 電量低、`05` 上蓋已關。
-- 兩個分頁共用 `printCanvas(canvas, copies, btnLabel)`。
+- 兩個分頁共用 `runJob()`（列印、記錄、顯示結果）與 `printBitmaps()`（送出點陣）。
 
 ## 8. 可安裝 App（PWA）與離線
 
@@ -173,6 +199,7 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 | :--- | :--- |
 | `p15_price_app_v1` | 標價列印最近 8 筆金額、旋轉、濃度、字體大小（千分位不保存） |
 | `p15_active_tab_v1` | 上次停留的分頁 |
+| `p15_print_log_queue_v1` | 尚未上傳的列印紀錄。清除瀏覽器資料會一併消失 |
 | `sanada_device_token`／`sanada_device_info` | 由店面知識系統寫入，本 App 只讀 |
 
 舊版留下的 `p15_shelf_db_v1`、`p15_shelf_log_v1`、`p15_sheet_conn_v1`、`p15_shelf_fields_v1` 會在啟動時自動清除。
@@ -184,10 +211,11 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 | 出現「無法直接啟用網頁藍牙」 | 不是 Chrome、或不是 HTTPS。改用 Chrome 開啟正式網址。 |
 | 搜尋不到印表機 | 印表機沒開、被另一台裝置連著、Android 舊版未開定位。`requestDevice` 只篩選名稱以 `P15` 開頭的裝置。 |
 | 字倒過來 | 設定「旋轉 180°」。 |
-| 印太淡 | 濃度選 3；細字在舊感熱紙上較淡，可調高 `renderShelfPreview()` 的字重。 |
+| 印太淡 | 濃度選 3；細字在舊感熱紙上較淡，可調高 `drawShelf()` 的字重。 |
 | 「裝置未登記」 | 該裝置的 localStorage 沒有 `sanada_device_token`，先到知識系統登記。 |
 | 查詢回「這台裝置的登記無效或已停用」 | `devices` 中該 token 被停用或清除；重新登記。 |
 | 查詢失敗、回傳錯誤訊息 | 多半是 Apps Script：存取權沒選「所有人」、沒授權讀取知識系統試算表、工作表名稱不是「商品」、或第一列沒有 SKU 欄。可在瀏覽器直接開 `…/exec?action=ping&deviceToken=x`，應回傳 `device_invalid` 表示部署正常。 |
+| 一直顯示「筆列印紀錄還沒上傳」 | 沒有網路、裝置未登記，或 `Code.gs` 還是舊版。貼上新版並重新部署後會自動補傳。 |
 | 查得到但少欄位 | 試算表裡跑的是舊版 `Code.gs`；貼上新版並用「管理部署作業 → 新版本」重新部署。 |
 | 改了程式但裝置還是舊畫面 | 忘了改 `sw.js` 的 `CACHE_VERSION`，或 GitHub Pages 尚未更新；改版號後重新開啟 App。 |
 

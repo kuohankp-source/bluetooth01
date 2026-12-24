@@ -1,5 +1,7 @@
 # P15 價格貼紙快印 App 專案維護文件
 
+> 這是早期筆記，貼紙版面與後端設定已搬到 `stickers.js`、`backend.js`。最新說明請看 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md)。
+
 本文件說明 `p15_price_printer.html` 專案的系統規格、藍牙列印協議、程式碼結構與後續維護／客製化指南，方便日後擴充模板或部署更新。
 
 ## 1. 專案總覽與需求規格

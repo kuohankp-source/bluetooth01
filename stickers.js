@@ -1,0 +1,126 @@
+// Sticker layouts shared by the clerk app (index.html) and the print log (log.html).
+// Every sticker is 12 x 30 mm at 203 DPI, drawn landscape on a 240 x 96 canvas.
+const Stickers = (() => {
+  const W = 240;
+  const H = 96;
+
+  // QR size on the second sticker, in printer dots per QR square:
+  // 4 = about 10.5 mm (large), 3 = about 8 mm (small). Bump CACHE_VERSION in sw.js after changing it.
+  const QR_DOTS = 4;
+
+  const QR_MODULES = 21; // version 1, level H: up to 10 characters of A-Z 0-9 -
+  const TEXT_FONT = 'Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+  // Android has no Times New Roman; Tinos is its metric-compatible web font
+  const PRICE_FONT = '"Times New Roman", Tinos, Times, serif';
+
+  function formatPrice(raw, useComma) {
+    const cleaned = String(raw || '').replace(/[^\d]/g, '');
+    if (!cleaned) return '$0';
+    return '$' + (useComma ? Number(cleaned).toLocaleString('en-US') : cleaned);
+  }
+
+  // "1,280.00" / "$1280" / "NT$ 1,280" -> "1280". Blank and negative prices -> ""
+  function normalizePrice(v) {
+    const s = String(v == null ? '' : v);
+    const n = parseFloat(s.replace(/[^\d.]/g, ''));
+    return isFinite(n) && !/^[^\d]*-/.test(s) ? String(Math.round(n)) : '';
+  }
+
+  // Fixed small print on the first sticker: page, first 3 characters of name and colour
+  const first3 = v => Array.from(String(v || '')).slice(0, 3).join('');
+  function smallText(it) {
+    return [String(it.page || '').trim(), first3(it.name), first3(it.color)].filter(Boolean).join('   ');
+  }
+
+  function fitFont(ctx, text, maxW, start, min, weight, family) {
+    let size = start;
+    ctx.font = `${weight} ${size}px ${family}`;
+    while (ctx.measureText(text).width > maxW && size > min) {
+      size -= 1;
+      ctx.font = `${weight} ${size}px ${family}`;
+    }
+  }
+
+  function paint(canvas, flip, draw) {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    if (flip) {
+      ctx.translate(W, H);
+      ctx.scale(-1, -1);
+    }
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    draw(ctx);
+    ctx.restore();
+  }
+
+  // 標價列印: price only
+  function drawPrice(canvas, price, { flip = false, comma = false, scale = 1 } = {}) {
+    paint(canvas, flip, ctx => {
+      const text = formatPrice(price, comma);
+      fitFont(ctx, text, W - 20, Math.round(58 * scale), 22, 400, PRICE_FONT);
+      ctx.fillText(text, W / 2, H / 2 + 2);
+    });
+  }
+
+  // First shelf sticker: top third = small clerk info, bottom two thirds = price
+  function drawShelf(canvas, it, { flip = false, comma = false } = {}) {
+    paint(canvas, flip, ctx => {
+      const topH = H / 3;
+      const small = smallText(it);
+      if (small) {
+        // Medium weight + 1 dot letter spacing so strokes don't merge as thermal paper ages
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
+        fitFont(ctx, small, W - 12, 22, 12, 500, TEXT_FONT);
+        ctx.fillText(small, W / 2, topH / 2 + 1);
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      }
+      const text = formatPrice(it.price, comma);
+      fitFont(ctx, text, W - 24, 48, 20, 400, PRICE_FONT);
+      ctx.fillText(text, W / 2, topH + (H - topH) / 2 + 2);
+    });
+  }
+
+  const qrSku = sku => String(sku || '').trim().toUpperCase();
+  const canQr = sku => /^[0-9A-Z-]{1,10}$/.test(qrSku(sku));
+
+  // Second shelf sticker: QR (SKU only), big SKU, optional internal mark. Never print the model here:
+  // customers would look the helmet up online.
+  function drawQr(canvas, sku, mark, { flip = false } = {}) {
+    paint(canvas, flip, ctx => {
+      if (!canQr(sku)) return;
+      const text = qrSku(sku);
+      const qr = qrcode(1, 'H');
+      qr.addData(text, 'Alphanumeric');
+      qr.make();
+      const size = QR_MODULES * QR_DOTS;
+      const quiet = 4 * QR_DOTS;
+      const top = Math.floor((H - size) / 2);
+      for (let r = 0; r < QR_MODULES; r++) {
+        for (let c = 0; c < QR_MODULES; c++) {
+          if (qr.isDark(r, c)) ctx.fillRect(quiet + c * QR_DOTS, top + r * QR_DOTS, QR_DOTS, QR_DOTS);
+        }
+      }
+      const left = quiet + size + quiet;
+      const textW = W - left - 6;
+      const cx = left + textW / 2;
+      fitFont(ctx, text, textW, 48, 14, 600, TEXT_FONT);
+      ctx.fillText(text, cx, mark ? 34 : H / 2 + 2, textW);
+      if (mark) {
+        fitFont(ctx, mark, textW, 32, 14, 600, TEXT_FONT);
+        ctx.fillText(mark, cx, 74, textW);
+      }
+    });
+  }
+
+  // Resolves once the web fonts are in, so preview, print and log use the same glyphs
+  function fontsReady() {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    return Promise.all(['600 48px Inter', '500 22px Inter', '400 48px Tinos'].map(f => document.fonts.load(f))).catch(() => {});
+  }
+
+  return { formatPrice, normalizePrice, canQr, drawPrice, drawShelf, drawQr, fontsReady };
+})();

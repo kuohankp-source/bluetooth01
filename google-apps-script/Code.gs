@@ -1,15 +1,18 @@
 /**
- * P15 價格貼紙快印 — 商品查詢後端（Google Apps Script）
+ * P15 價格貼紙快印 — 商品查詢與列印紀錄後端（Google Apps Script）
  *
  * 裝置驗證沿用「店面知識系統」的 devices 工作表：
  * 只有在知識系統登記過、token 有效且 active 為 TRUE 的店內裝置可以查詢。
  *
- * 安裝方式：在商品試算表中點「擴充功能 → Apps Script」，把這整個檔案貼上，
+ * 已經部署過、只是更新程式：貼上整個檔案並儲存，然後「部署 → 管理部署作業 → 編輯（鉛筆）→
+ * 版本選『新版本』→ 部署」。不要按「新增部署作業」，網址會變。
+ *
+ * 第一次安裝：在商品試算表中點「擴充功能 → Apps Script」，把這整個檔案貼上，
  * 然後「部署 → 新增部署作業 → 網頁應用程式」：
  *   執行身分：我
  *   誰可以存取：所有人
  * 第一次部署時 Google 會要求授權讀取試算表，請允許。
- * 把部署後的 …/exec 網址填進 App 的「連線設定」（或 index.html 的 DEFAULT_SHEET_API）。
+ * 把部署後的 …/exec 網址填進 backend.js 的 SHEET_API。
  */
 
 // 店面知識系統試算表 ID 與裝置工作表名稱
@@ -18,6 +21,13 @@ const DEVICE_SHEET = 'devices';
 
 // 商品資料所在的工作表名稱（A01店面標籤列印 的「商品」）；留空則使用第一個工作表
 const PRODUCT_SHEET = '商品';
+
+// 列印紀錄工作表；第一次收到紀錄時自動建立
+const LOG_SHEET = '列印紀錄';
+const LOG_HEADER = ['列印時間', '店', '裝置', '貼紙', 'SKU', '品名', '顏色', '價格', '標價張數', 'QR張數',
+  '重印', '存貨本頁碼', '標記', '備註', '收到時間', '紀錄編號'];
+const TIME_ZONE = 'Asia/Taipei';
+const LOG_READ_LIMIT = 5000; // 查詢時最多往回讀幾列
 
 // 商品表頭名稱對照（不分大小寫）
 const COLUMNS = {
@@ -28,7 +38,9 @@ const COLUMNS = {
   color: ['顏色', '色號', 'color'],
   size: ['尺寸', 'size'],
   price: ['價格', '售價', '定價', '單價', 'price'],
-  page: ['存貨本頁碼', '紙本存貨本頁碼', '頁碼']
+  page: ['存貨本頁碼', '紙本存貨本頁碼', '頁碼'],
+  mark: ['標記', '內部標記'],
+  helmet: ['安全帽']
 };
 
 function doGet(e) {
@@ -54,6 +66,10 @@ function handle_(p) {
         return json_({ ok: true, device: device, count: readProducts_().length });
       case 'lookup':
         return json_({ ok: true, items: lookup_(String(p.sku || '')) });
+      case 'log':
+        return json_({ ok: true, saved: appendLog_(device, p.records) });
+      case 'logs':
+        return json_(readLog_(Number(p.days) || 0));
       default:
         return json_({ ok: false, error: 'unknown_action' });
     }
@@ -136,9 +152,20 @@ function readProducts_() {
     Object.keys(COLUMNS).forEach(function (k) {
       it[k] = cols[k] != null ? String(values[r][cols[k]]).trim() : '';
     });
+    if (!it.mark) it.mark = defaultMark_(it);
     if (it.sku) items.push(it);
   }
   return items;
+}
+
+/**
+ * 「標記」欄空白時的預設標記。SF7 同型號分大小帽體，貼紙不能印型號，所以印「大」「小」。
+ * 只套用在安全帽，鏡片等配件不標。其他帽款請在商品表的「標記」欄填寫。
+ */
+function defaultMark_(it) {
+  if (it.helmet.toUpperCase() !== 'Y') return '';
+  const model = it.model.toUpperCase().replace(/[\s-]/g, '');
+  return { SF7A: '大', SF7B: '小' }[model] || '';
 }
 
 function lookup_(q) {
@@ -152,6 +179,104 @@ function lookup_(q) {
     }).slice(0, 8);
   }
   return hits;
+}
+
+// ---- 列印紀錄 ----
+
+function text_(v, max) {
+  // 開頭的 = 或 + 會被試算表當成公式
+  return String(v == null ? '' : v).trim().replace(/^[=+]+/, '').slice(0, max || 60);
+}
+
+function count_(v) {
+  return Math.min(999, Math.max(0, Math.floor(Number(v) || 0)));
+}
+
+function stickerKind_(r) {
+  if (r.kind === 'price') return '手動標價';
+  if (count_(r.tag) && count_(r.qr)) return '標價＋QR';
+  return count_(r.qr) ? '只有 QR' : '只有標價';
+}
+
+function logSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(LOG_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(LOG_SHEET);
+    sh.getRange(1, 1, 1, LOG_HEADER.length).setValues([LOG_HEADER]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/**
+ * 寫入一批紀錄，回傳已存好的紀錄編號，App 收到後才會刪掉裝置上的暫存。
+ * 店和裝置以伺服器核對 token 的結果為準。列印時間用「幾毫秒前印的」回推，不受裝置時鐘不準影響。
+ */
+function appendLog_(device, records) {
+  const list = (Array.isArray(records) ? records : []).slice(0, 100).filter(function (r) { return r && r.id; });
+  if (!list.length) return [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = logSheet_();
+    const last = sh.getLastRow();
+    const idCol = LOG_HEADER.length;
+    const seen = {};
+    // 回應在半路遺失時 App 會重送，用紀錄編號擋掉重複
+    const recent = Math.min(last - 1, LOG_READ_LIMIT);
+    if (recent > 0) {
+      sh.getRange(last - recent + 1, idCol, recent, 1).getDisplayValues().forEach(function (v) { seen[v[0]] = true; });
+    }
+    const now = Date.now();
+    const time = function (ms) { return Utilities.formatDate(new Date(ms), TIME_ZONE, 'yyyy-MM-dd HH:mm:ss'); };
+    const rows = [];
+    list.forEach(function (r) {
+      const id = text_(r.id);
+      if (seen[id]) return;
+      seen[id] = true;
+      rows.push([
+        time(now - Math.max(0, Number(r.ago) || 0)), text_(device.store), text_(device.label), stickerKind_(r),
+        text_(r.sku), text_(r.name), text_(r.color), Math.max(0, Math.round(Number(r.price) || 0)),
+        count_(r.tag), count_(r.qr), r.reprint ? '重印' : '', text_(r.page), text_(r.mark), text_(r.note), time(now), id
+      ]);
+    });
+    if (rows.length) {
+      const range = sh.getRange(last + 1, 1, rows.length, LOG_HEADER.length);
+      // 先設成純文字，避免 SKU 或時間被試算表自動轉換；價格和張數維持數字
+      range.setNumberFormat('@');
+      sh.getRange(last + 1, 8, rows.length, 3).setNumberFormat('0');
+      range.setValues(rows);
+    }
+    return list.map(function (r) { return r.id; });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 最近 days 天（含今天，0 = 全部）的紀錄，新的在前；prices 是這些 SKU 在商品表的現價。 */
+function readLog_(days) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOG_SHEET);
+  const total = sh ? sh.getLastRow() - 1 : 0;
+  if (total < 1) return { ok: true, rows: [], prices: {}, truncated: false };
+  const n = Math.min(total, LOG_READ_LIMIT);
+  const values = sh.getRange(total + 2 - n, 1, n, LOG_HEADER.length).getDisplayValues();
+  const from = days > 0
+    ? Utilities.formatDate(new Date(Date.now() - (days - 1) * 86400000), TIME_ZONE, 'yyyy-MM-dd') : '';
+  const wanted = {};
+  const rows = values.filter(function (v) { return v[0] >= from; }).map(function (v) {
+    if (v[4]) wanted[v[4]] = true;
+    return {
+      at: v[0], store: v[1], device: v[2], kind: v[3], sku: v[4], name: v[5], color: v[6], price: v[7],
+      tag: Number(v[8]) || 0, qr: Number(v[9]) || 0, reprint: !!v[10], page: v[11], mark: v[12], note: v[13],
+      received: v[14], id: v[15]
+    };
+  });
+  // 斷網補傳的紀錄會晚寫入，所以依列印時間排序
+  rows.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+  const prices = {};
+  readProducts_().forEach(function (it) { if (wanted[it.sku]) prices[it.sku] = it.price; });
+  return { ok: true, rows: rows, prices: prices, truncated: total > n && values[0][0] >= from };
 }
 
 function json_(obj) {
