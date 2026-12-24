@@ -1,9 +1,13 @@
 // P15 價格貼紙快印 — offline cache.
-// Bump CACHE_VERSION whenever index.html or the assets below change.
-const CACHE_VERSION = 'p15-v1';
+// Bump CACHE_VERSION whenever index.html, the scripts or the assets below change.
+const CACHE_VERSION = 'p15-v3';
 const APP_SHELL = [
   './',
   './index.html',
+  './stickers.js',
+  './backend.js',
+  './print-log.js',
+  './vendor/qrcode-generator-2.0.4.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -34,14 +38,33 @@ self.addEventListener('fetch', event => {
 
   // The page itself: network first so updates show up, cached copy when offline.
   if (req.mode === 'navigate') {
+    // Other pages (log.html, qr-test.html) are cached under their own name, never as the app's index.html.
+    const isApp = url.pathname === new URL(self.registration.scope).pathname || url.pathname.endsWith('/index.html');
+    const key = isApp ? './index.html' : url.pathname;
     event.respondWith(
       fetch(req)
         .then(res => {
           const copy = res.clone();
-          caches.open(CACHE_VERSION).then(c => c.put('./index.html', copy));
+          caches.open(CACHE_VERSION).then(c => c.put(key, copy));
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(key).then(hit => hit || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // The app's own scripts must match the page, so network first as well.
+  if (url.origin === self.location.origin && url.pathname.endsWith('.js')) {
+    event.respondWith(
+      fetch(req)
+        .then(res => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_VERSION).then(c => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
     );
     return;
   }

@@ -67,6 +67,9 @@
       <p id="bleWarningMsg">請使用 Android 手機的 Chrome 瀏覽器，並透過 HTTPS 網址開啟此頁面，才能搜尋並連線藍牙標籤機。</p>
     </div>
 
+    <!-- Print records not uploaded yet (hidden when there are none) -->
+    <div id="logPending" class="hidden bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 text-xs font-semibold text-amber-900"></div>
+
     <!-- Tab Bar -->
     <nav class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-1 grid grid-cols-2 gap-1">
       <button type="button" data-tab="price" class="tab-btn py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5">
@@ -226,45 +229,77 @@
         <div id="skuMatches" class="hidden flex flex-col gap-1.5"></div>
 
         <div id="itemCard" class="hidden flex flex-col gap-3">
-          <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm bg-slate-50 rounded-xl p-3">
-            <dt class="text-slate-500 text-xs pt-0.5">SKU</dt><dd id="fSku" class="col-span-2 font-bold break-all"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">廠牌</dt><dd id="fBrand" class="col-span-2 font-semibold break-all"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">型號</dt><dd id="fModel" class="col-span-2 font-semibold break-all"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">品名</dt><dd id="fName" class="col-span-2 font-semibold break-all"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">顏色</dt><dd id="fColor" class="col-span-2 font-semibold break-all"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">尺寸</dt><dd id="fSize" class="col-span-2 font-semibold break-all"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">價格</dt><dd id="fPrice" class="col-span-2 font-extrabold"></dd>
-            <dt class="text-slate-500 text-xs pt-0.5">存貨本頁碼</dt><dd id="fPage" class="col-span-2 font-semibold"></dd>
+          <dl class="grid grid-cols-2 gap-x-3 gap-y-2 bg-slate-50 rounded-xl p-3">
+            <div class="min-w-0"><dt class="text-xs text-slate-500">SKU</dt><dd id="fSku" class="font-bold break-all"></dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">價格</dt><dd id="fPrice" class="text-xl leading-6 font-extrabold break-all"></dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">廠牌</dt><dd id="fBrand" class="text-sm font-bold break-all"></dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">型號</dt><dd id="fModel" class="text-sm font-bold break-all"></dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">品名</dt><dd id="fName" class="text-sm font-bold break-all"></dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">顏色</dt><dd id="fColor" class="text-sm font-bold break-all"></dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">尺寸</dt><dd id="fSize" class="text-sm font-bold break-all"></dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">存貨本頁碼</dt><dd id="fPage" class="text-sm font-bold break-all"></dd></div>
           </dl>
         </div>
       </section>
 
-      <!-- Shelf label template + preview -->
-      <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
-        <div class="sticker-surface rounded-xl border border-dashed border-slate-300 py-5 px-4 flex items-center justify-center">
-          <div class="bg-white rounded-lg shadow-md border border-slate-200 p-1.5 w-full max-w-[300px]">
-            <canvas id="shelfCanvas" width="240" height="96" class="w-full h-auto block rounded"></canvas>
-          </div>
-        </div>
+      <div id="shelfEmpty" class="py-16 text-center text-sm text-slate-500">輸入 SKU，兩張貼紙會一起出現</div>
+
+      <!-- Both shelf stickers: preview and print -->
+      <section id="shelfPrintCard" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
+        <label class="flex items-center gap-3">
+          <span class="w-[212px] shrink-0 border border-slate-300 rounded-lg overflow-hidden"><canvas id="shelfCanvas" width="240" height="96" class="w-full h-auto block"></canvas></span>
+          <span class="flex-1 text-sm font-bold">標價</span>
+          <input id="tagCheck" type="checkbox" checked class="w-6 h-6 accent-blue-600 shrink-0" />
+        </label>
+        <label class="flex items-center gap-3">
+          <span class="w-[212px] shrink-0 border border-slate-300 rounded-lg overflow-hidden"><canvas id="qrCanvas" width="240" height="96" class="w-full h-auto block"></canvas></span>
+          <span class="flex-1 text-sm font-bold">QR</span>
+          <input id="qrCheck" type="checkbox" checked class="w-6 h-6 accent-blue-600 shrink-0" />
+        </label>
+        <div id="qrNote" class="hidden text-xs font-semibold text-amber-900">這個 SKU 太長或有特殊符號，無法印成 QR。</div>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-slate-500">張數</span>
+          <span class="text-sm font-bold">印幾份</span>
           <div class="flex items-center bg-slate-100 rounded-xl p-1">
-            <button id="shelfMinusBtn" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">−</button>
+            <button id="shelfMinusBtn" type="button" aria-label="減少份數" class="w-10 h-10 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">−</button>
             <span id="shelfCopyDisplay" class="w-10 text-center text-sm font-extrabold text-slate-900">1</span>
-            <button id="shelfPlusBtn" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">+</button>
+            <button id="shelfPlusBtn" type="button" aria-label="增加份數" class="w-10 h-10 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 font-bold active:scale-95">+</button>
           </div>
         </div>
         <button id="shelfPrintBtn" type="button"
           class="w-full py-3.5 rounded-xl bg-slate-900 disabled:bg-slate-400 text-white font-bold text-base shadow-sm flex items-center justify-center gap-2 active:scale-[0.99] transition">
-          <i data-lucide="printer" class="w-5 h-5"></i><span id="shelfPrintLabel">列印上架貼紙 (1 張)</span>
+          <i data-lucide="printer" class="w-5 h-5"></i><span id="shelfPrintLabel">列印 2 張貼紙</span>
         </button>
       </section>
+    </div>
+  </div>
+
+  <!-- Shown after every print: what was sent, and a reprint button -->
+  <div id="doneSheet" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex flex-col justify-end items-center">
+    <div role="dialog" aria-modal="true" aria-labelledby="doneTitle" class="w-full max-w-md max-h-full overflow-y-auto bg-white rounded-t-3xl p-5 pb-7 flex flex-col gap-4">
+      <div class="flex items-center gap-3">
+        <span id="doneIcon" class="w-11 h-11 rounded-full text-white text-2xl font-bold flex items-center justify-center shrink-0"></span>
+        <div>
+          <h2 id="doneTitle" class="text-xl font-bold leading-tight"></h2>
+          <div id="doneSub" class="text-sm text-slate-600"></div>
+        </div>
+      </div>
+      <dl class="grid grid-cols-2 gap-3 bg-slate-50 rounded-xl p-3.5">
+        <div><dt class="text-xs text-slate-500">商品</dt><dd id="doneItem" class="text-sm font-bold break-all"></dd></div>
+        <div><dt class="text-xs text-slate-500">價格</dt><dd id="donePrice" class="text-sm font-bold"></dd></div>
+      </dl>
+      <button id="nextBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base active:scale-[0.99] transition">印下一個</button>
+      <button id="reprintBtn" type="button" class="w-full py-3 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition">沒印好，重印</button>
+      <div id="reprintOptions" class="hidden grid gap-2"></div>
     </div>
   </div>
 
   <!-- Toast Notification -->
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg max-w-[90vw] text-center"></div>
 
+  <script src="vendor/qrcode-generator-2.0.4.js"></script>
+  <script src="stickers.js"></script>
+  <script src="backend.js"></script>
+  <script src="print-log.js"></script>
   <script>
     // P15 BLE GATT UUIDs (Marklife / L11 Protocol)
     const PRIMARY_SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
@@ -295,7 +330,8 @@
       cxChar: null,
       credits: 4,
       packetSize: 95,
-      printAckResolve: null
+      printAckResolve: null,
+      printFault: ''
     };
 
     const el = {
@@ -366,45 +402,14 @@
       } catch (e) {}
     }
 
-    function formatPriceText(raw) {
-      const cleaned = String(raw || '').replace(/[^\d]/g, '');
-      if (!cleaned) return '$0';
-      if (!state.useComma) return '$' + cleaned;
-      return '$' + Number(cleaned).toLocaleString('en-US');
-    }
+    const formatPriceText = raw => Stickers.formatPrice(raw, state.useComma);
 
     function renderLabelPreview() {
-      const canvas = el.labelCanvas;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const text = formatPriceText(state.price);
-      ctx.save();
-      if (state.flip180) {
-        ctx.translate(canvas.width / 2, canvas.height / 2);
-        ctx.rotate(Math.PI);
-        ctx.translate(-canvas.width / 2, -canvas.height / 2);
-      }
-
-      ctx.fillStyle = '#000000';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      // Fit text cleanly inside 240x96 with safe margins
-      const maxW = canvas.width - 20;
-      let fontSize = Math.round(58 * state.fontScale);
-      ctx.font = `400 ${fontSize}px ${PRICE_FONT_FAMILY}`;
-      while (ctx.measureText(text).width > maxW && fontSize > 22) {
-        fontSize -= 2;
-        ctx.font = `400 ${fontSize}px ${PRICE_FONT_FAMILY}`;
-      }
-      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
-      ctx.restore();
+      Stickers.drawPrice(el.labelCanvas, state.price, { flip: state.flip180, comma: state.useComma, scale: state.fontScale });
     }
 
     // Rotate landscape preview (240x96) 90 deg clockwise into 96x240 1-bit MSB raster buffer
-    function encodeBitmapForP15(srcCanvas = el.labelCanvas) {
+    function encodeBitmapForP15(srcCanvas) {
       const rotCanvas = document.createElement('canvas');
       rotCanvas.width = PRINTHEAD_WIDTH_PX;   // 96
       rotCanvas.height = LABEL_LENGTH_PX;   // 240
@@ -502,7 +507,12 @@
           0x04: '印表機電量過低，請充電',
           0x05: '上蓋已關閉'
         };
-        if (statusMap[code]) showToast(statusMap[code]);
+        if (state.isPrinting && code >= 0x01 && code <= 0x03) {
+          // Stops the current job (anything sent now would not come out); shown on the result sheet
+          state.printFault = statusMap[code];
+        } else if (statusMap[code]) {
+          showToast(statusMap[code]);
+        }
       } else if (b0 === 0xAA || b0 === 0x4F || b0 === 0x4B) {
         if (state.printAckResolve) {
           state.printAckResolve(true);
@@ -625,7 +635,8 @@
       return new Promise(resolve => {
         state.printAckResolve = resolve;
         setTimeout(() => {
-          if (state.printAckResolve) {
+          // A later sticker may be waiting by now; its own timer handles it
+          if (state.printAckResolve === resolve) {
             state.printAckResolve = null;
             resolve(false);
           }
@@ -651,68 +662,164 @@
         showToast('請先輸入要列印的價格');
         return;
       }
-      const ok = await printCanvas(el.labelCanvas, state.copies, el.printBtnLabel);
-      if (ok) {
-        pushHistory(state.price);
-        showToast(`已完成列印 ${state.copies} 張（${formatPriceText(state.price)}）`);
+      await runJob({ kind: 'price', price: state.price, tag: state.copies, qr: 0, tagCanvas: el.labelCanvas }, el.printBtnLabel);
+    }
+
+    // Print one job (tag = price stickers, qr = QR stickers), log what was sent, then show the result.
+    let lastJob = null;
+    async function runJob(job, btnLabel) {
+      const order = [];
+      for (let i = 0; i < Math.max(job.tag, job.qr); i++) {
+        if (i < job.tag) order.push('tag');
+        if (i < job.qr) order.push('qr');
+      }
+      // Keep the bitmaps with the job: the preview may show another item by the time of a reprint
+      const bitmaps = job.bitmaps || {
+        tag: job.tag ? encodeBitmapForP15(job.tagCanvas) : null,
+        qr: job.qr ? encodeBitmapForP15(job.qrCanvas) : null
+      };
+      const result = await printBitmaps(order.map(k => bitmaps[k]), btnLabel);
+      if (!result) return;
+
+      const sent = order.slice(0, result.sent);
+      let stored = true;
+      if (sent.length) {
+        const it = job.item || {};
+        stored = PrintLog.add({
+          kind: job.kind, price: Number(job.price),
+          sku: it.sku || '', name: it.name || '', color: it.color || '', page: it.page || '', mark: it.mark || '',
+          tag: sent.filter(k => k === 'tag').length, qr: sent.filter(k => k === 'qr').length,
+          reprint: !!job.reprint, note: result.problem
+        });
+        if (job.kind === 'price') pushHistory(job.price);
+      }
+      lastJob = { ...job, bitmaps };
+      showDone(job, sent.length, order.length, result.problem, stored);
+    }
+
+    function showDone(job, sent, total, problem, stored) {
+      const good = !problem && stored;
+      el.doneIcon.textContent = good ? '✓' : '!';
+      el.doneIcon.style.background = good ? '#047857' : '#b45309';
+      el.doneTitle.textContent = problem ? `只送出 ${sent} 張，共 ${total} 張` : `${sent} 張已送到標籤機`;
+      el.doneSub.textContent = problem || (stored ? '紀錄已存' : '紀錄沒有存到，請告訴店長');
+      el.doneItem.textContent = job.item ? `${job.item.sku} ${job.item.name || ''}` : '手動標價';
+      el.donePrice.textContent = formatPriceText(job.price);
+      el.reprintOptions.classList.add('hidden');
+      el.reprintBtn.classList.remove('hidden');
+      el.doneSheet.classList.remove('hidden');
+      el.nextBtn.focus();
+    }
+
+    function closeDone() {
+      el.doneSheet.classList.add('hidden');
+    }
+
+    function printNext() {
+      closeDone();
+      if (lastJob.kind === 'price') {
+        state.price = '';
+        el.priceInput.value = '';
+        state.copies = 1;
+        renderLabelPreview();
+        updateCopiesUI();
+      } else {
+        el.skuInput.value = '';
+        shelf.item = null;
+        renderItem();
+        el.skuInput.focus();
       }
     }
 
-    // Send one 240x96 landscape canvas to the printer `copies` times. Returns true on success.
-    async function printCanvas(canvas, copies, btnLabel) {
-      if (state.isPrinting) return false;
+    // One sticker: reprint it at once. More than one: ask which, so good stickers are not wasted.
+    function askReprint() {
+      const { tag, qr } = lastJob;
+      const all = { label: `全部重印（${tag + qr} 張）`, tag, qr };
+      if (tag + qr === 1) {
+        reprint(all);
+        return;
+      }
+      const options = [];
+      if (tag) options.push({ label: '標價 1 張', tag: 1, qr: 0 });
+      if (qr) options.push({ label: 'QR 1 張', tag: 0, qr: 1 });
+      options.push(all);
+      el.reprintOptions.innerHTML = '';
+      options.forEach(o => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'w-full py-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-bold text-base active:scale-[0.99] transition';
+        b.textContent = o.label;
+        b.addEventListener('click', () => reprint(o));
+        el.reprintOptions.appendChild(b);
+      });
+      el.reprintBtn.classList.add('hidden');
+      el.reprintOptions.classList.remove('hidden');
+    }
+
+    function reprint({ tag, qr }) {
+      closeDone();
+      if (!state.txChar) {
+        // The connect button is behind the sheet; the item is still on screen to print again
+        showToast('請先點右上角「連線 P15」，再按一次列印', 4000);
+        return;
+      }
+      runJob({ ...lastJob, tag, qr, reprint: true }, lastJob.kind === 'price' ? el.printBtnLabel : el.shelfPrintLabel);
+    }
+
+    // Send bitmaps to the printer one by one. Returns null when nothing was started, otherwise
+    // { sent, problem }: how many went out and, if the job stopped early, why.
+    async function printBitmaps(bitmaps, btnLabel) {
+      if (state.isPrinting) return null;
       if (!state.txChar) {
         showToast('請先點右上角「連線 P15」配對印表機');
-        return false;
+        return null;
       }
 
       state.isPrinting = true;
-      el.printBtn.disabled = true;
-      el.shelfPrintBtn.disabled = true;
-      let ok = false;
+      state.printFault = '';
+      updatePrintButtons();
+      let sent = 0;
+      let problem = '';
 
       try {
-        const { bytesPerRow, height, data } = encodeBitmapForP15(canvas);
-        const wl = bytesPerRow & 0xFF;
-        const wh = (bytesPerRow >> 8) & 0xFF;
-        const hl = height & 0xFF;
-        const hh = (height >> 8) & 0xFF;
-
-        const densityCmd = new Uint8Array([0x1F, 0x70, 0x02, state.density]);
-        const wakeupCmd = new Uint8Array(15);
-        const enableCmd = new Uint8Array([0x10, 0xFF, 0xF1, 0x02]);
-        const bitmapHeader = new Uint8Array([0x1D, 0x76, 0x30, 0x00, wl, wh, hl, hh]);
-        const gapCmd = new Uint8Array([0x1D, 0x0C]);
-        const stopCmd = new Uint8Array([0x10, 0xFF, 0xF1, 0x45]);
-
-        for (let i = 1; i <= copies; i++) {
-          btnLabel.textContent = `列印中 (${i} / ${copies})...`;
-          const job = new Uint8Array(
-            densityCmd.length + wakeupCmd.length + enableCmd.length +
-            bitmapHeader.length + data.length + gapCmd.length + stopCmd.length
-          );
+        for (const { bytesPerRow, height, data } of bitmaps) {
+          btnLabel.textContent = `列印中 (${sent + 1} / ${bitmaps.length})...`;
+          const parts = [
+            [0x1F, 0x70, 0x02, state.density],  // density
+            new Uint8Array(15),                 // wake up
+            [0x10, 0xFF, 0xF1, 0x02],           // enable
+            [0x1D, 0x76, 0x30, 0x00, bytesPerRow & 0xFF, bytesPerRow >> 8, height & 0xFF, height >> 8],
+            data,
+            [0x1D, 0x0C],                       // feed to the gap
+            [0x10, 0xFF, 0xF1, 0x45]            // stop
+          ];
+          const job = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
           let pos = 0;
-          [densityCmd, wakeupCmd, enableCmd, bitmapHeader, data, gapCmd, stopCmd].forEach(part => {
-            job.set(part, pos);
-            pos += part.length;
-          });
+          parts.forEach(p => { job.set(p, pos); pos += p.length; });
 
           const ackPromise = waitForPrintAck(4500);
           await sendBytes(job);
+          sent++;
           await ackPromise;
-          if (i < copies) await sleep(250);
+          if (state.printFault) {
+            problem = state.printFault;
+            break;
+          }
+          if (sent < bitmaps.length) await sleep(250);
         }
-        ok = true;
       } catch (err) {
-        showToast('列印過程發生錯誤：' + (err.message || '請重試'));
+        problem = '列印中斷：' + (err.message || '請重試');
       } finally {
         state.isPrinting = false;
-        el.printBtn.disabled = false;
-        el.shelfPrintBtn.disabled = false;
-        updateCopiesUI();
-        updateShelfCopiesUI();
+        updatePrintButtons();
       }
-      return ok;
+      return { sent, problem };
+    }
+
+    function updatePrintButtons() {
+      el.printBtn.disabled = state.isPrinting;
+      updateCopiesUI();
+      updateShelfCopiesUI();
     }
 
     // Event bindings
@@ -807,45 +914,12 @@
     });
 
     // ===================== Shelf (上架) Tab =====================
-    // Product lookup goes through a Google Apps Script web app bound to the product sheet.
-    const DEFAULT_SHEET_API = 'https://script.google.com/macros/s/AKfycbwPYSiRAY8FqdiqiB-Ce7CtkEa_7ux-Yfn6Zt4Ohri0tHx1BVMPk3djP9kYi8kFoSYcFA/exec';
-
     const TAB_KEY = 'p15_active_tab_v1';
-    // Written by 店面知識系統 (same origin: kuohankp-source.github.io) when a device registers
-    const KNOWLEDGE_DEVICE_TOKEN_KEY = 'sanada_device_token';
-    const KNOWLEDGE_DEVICE_INFO_KEY = 'sanada_device_info';
-
-    // Fixed small print on the top third of the shelf label: page, first 3 chars of name and colour
-    const first3 = v => Array.from(String(v || '')).slice(0, 3).join('');
-    function smallText(it) {
-      return [String(it.page || '').trim(), first3(it.name), first3(it.color)].filter(Boolean).join('   ');
-    }
-
     const shelf = {
       item: null,
       copies: 1,
-      url: DEFAULT_SHEET_API,
       busy: false
     };
-
-    function loadJSON(key, fallback) {
-      try {
-        const v = JSON.parse(localStorage.getItem(key) || 'null');
-        return v == null ? fallback : v;
-      } catch (e) { return fallback; }
-    }
-    function saveJSON(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
-    }
-
-    function deviceToken() {
-      const t = loadJSON(KNOWLEDGE_DEVICE_TOKEN_KEY, '');
-      return typeof t === 'string' ? t : '';
-    }
-    function deviceLabel() {
-      const d = loadJSON(KNOWLEDGE_DEVICE_INFO_KEY, null);
-      return (d && d.label) || '';
-    }
 
     function loadTab() {
       try { return localStorage.getItem(TAB_KEY) || 'price'; } catch (e) { return 'price'; }
@@ -864,65 +938,51 @@
       if (tab === 'shelf') { renderDbStatus(); renderShelfPreview(); }
     }
 
-    // ---- Google Sheets (Apps Script web app) ----
-    async function sheetCall(params) {
-      const u = new URL(shelf.url);
-      Object.entries({ ...params, deviceToken: deviceToken() }).forEach(([k, v]) => u.searchParams.set(k, v));
-      const res = await fetch(u.toString(), { method: 'GET', redirect: 'follow' });
-      const json = await res.json();
-      if (!json.ok) {
-        if (json.error === 'device_invalid') {
-          renderDbStatus();
-          el.deviceWarning.classList.remove('hidden');
-          throw new Error('這台裝置的登記無效或已停用');
-        }
-        throw new Error(json.error || '試算表回傳錯誤');
-      }
-      return json;
-    }
-
     function renderDbStatus() {
-      const hasToken = !!deviceToken();
+      const hasToken = !!Backend.deviceToken();
       el.deviceWarning.classList.toggle('hidden', hasToken);
       if (!hasToken) {
         el.dbStatus.textContent = '裝置未登記';
       } else {
-        const label = deviceLabel();
+        const label = Backend.deviceLabel();
         el.dbStatus.textContent = 'Google 試算表' + (label ? `・${label}` : '');
       }
     }
 
-    // "1,280.00" / "$1280" / "NT$ 1,280" -> "1280" (drop decimals, keep whole dollars)
-    function normalizePrice(v) {
-      const n = parseFloat(String(v == null ? '' : v).replace(/[^\d.]/g, ''));
-      return isFinite(n) ? String(Math.round(n)) : '';
-    }
-
     function selectItem(it) {
-      it.price = normalizePrice(it.price);
+      it.price = Stickers.normalizePrice(it.price);
       shelf.item = it;
+      shelf.copies = 1;
+      el.tagCheck.checked = true;
+      el.qrCheck.checked = Stickers.canQr(it.sku);
       el.skuMatches.classList.add('hidden');
       el.skuMatches.innerHTML = '';
       renderItem();
+      // Close the keyboard and bring the print button into view
+      el.skuInput.blur();
+      el.shelfPrintCard.scrollIntoView({ block: 'end' });
     }
 
     async function searchSku() {
       const q = el.skuInput.value.trim();
       if (!q || shelf.busy) return;
-      if (!deviceToken()) {
+      if (!Backend.deviceToken()) {
         el.deviceWarning.classList.remove('hidden');
         showToast('這台裝置還沒在店面知識系統登記');
         return;
       }
       let results;
+      shelf.item = null;
+      renderItem();
       shelf.busy = true;
       el.skuMatches.classList.remove('hidden');
       el.skuMatches.innerHTML = '<div class="text-sm text-slate-500">查詢中…</div>';
       try {
-        results = (await sheetCall({ action: 'lookup', sku: q })).items || [];
+        results = (await Backend.get({ action: 'lookup', sku: q })).items || [];
       } catch (e) {
         el.skuMatches.innerHTML = '';
         el.skuMatches.classList.add('hidden');
+        if (e.code === 'device_invalid') el.deviceWarning.classList.remove('hidden');
         showToast('查詢失敗：' + (e.message || '請檢查網路'), 4000);
         return;
       } finally {
@@ -971,76 +1031,50 @@
         el.fPrice.textContent = it.price ? formatPriceText(it.price) : '—';
         el.fPage.textContent = it.page || '—';
       }
+      el.shelfPrintCard.classList.toggle('hidden', !it);
+      el.shelfEmpty.classList.toggle('hidden', !!it);
       renderShelfPreview();
+      updateShelfCopiesUI();
     }
 
-    const PRICE_FONT_FAMILY = '"Times New Roman", Tinos, Times, serif';
-
-    function fitFont(ctx, text, maxW, start, min, weight, family) {
-      let size = start;
-      ctx.font = `${weight} ${size}px ${family}`;
-      while (ctx.measureText(text).width > maxW && size > min) {
-        size -= 1;
-        ctx.font = `${weight} ${size}px ${family}`;
-      }
-      return size;
-    }
-
-    // Shelf label: top third = small clerk info, bottom two thirds = price
     function renderShelfPreview() {
-      const canvas = el.shelfCanvas;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      const W = canvas.width, H = canvas.height;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, W, H);
-      ctx.save();
-      if (state.flip180) {
-        ctx.translate(W / 2, H / 2);
-        ctx.rotate(Math.PI);
-        ctx.translate(-W / 2, -H / 2);
-      }
-      ctx.fillStyle = '#000000';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      const it = shelf.item || { page: 'E07', name: '品名範例', color: '顏色範例', price: '' };
-      const topH = Math.round(H / 3);   // 32 px ≈ 4 mm
-      const family = 'Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
-
-      const small = smallText(it);
-      if (small) {
-        // Medium weight + 1 dot letter spacing so strokes don't merge as thermal paper ages
-        if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
-        fitFont(ctx, small, W - 12, 22, 12, 500, family);
-        ctx.fillText(small, W / 2, topH / 2 + 1);
-        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      }
-
-      const priceText = formatPriceText(it.price);
-      // Price: regular weight Times New Roman (Tinos is its metric-compatible web font for Android)
-      fitFont(ctx, priceText, W - 24, 48, 20, 400, PRICE_FONT_FAMILY);
-      ctx.fillText(priceText, W / 2, topH + (H - topH) / 2 + 2);
-      ctx.restore();
+      const it = shelf.item;
+      if (!it) return;
+      Stickers.drawShelf(el.shelfCanvas, it, { flip: state.flip180, comma: state.useComma });
+      Stickers.drawQr(el.qrCanvas, it.sku, it.mark, { flip: state.flip180 });
+      el.qrCheck.disabled = !Stickers.canQr(it.sku);
+      el.qrNote.classList.toggle('hidden', Stickers.canQr(it.sku));
     }
 
     function updateShelfCopiesUI() {
+      const total = (Number(el.tagCheck.checked) + Number(el.qrCheck.checked)) * shelf.copies;
       el.shelfCopyDisplay.textContent = String(shelf.copies);
-      if (!state.isPrinting) el.shelfPrintLabel.textContent = `列印上架貼紙 (${shelf.copies} 張)`;
+      el.shelfCanvas.style.opacity = el.tagCheck.checked ? 1 : 0.35;
+      el.qrCanvas.style.opacity = el.qrCheck.checked ? 1 : 0.35;
+      el.shelfPrintBtn.disabled = state.isPrinting || total === 0;
+      if (!state.isPrinting) el.shelfPrintLabel.textContent = `列印 ${total} 張貼紙`;
     }
 
-    async function printShelfLabel() {
-      if (!shelf.item) {
-        showToast('請先查詢並選擇商品');
+    async function printShelfStickers() {
+      const it = shelf.item;
+      if (!it) return;
+      if (el.tagCheck.checked && !Number(it.price)) {
+        showToast('這個商品沒有價格資料，不能印標價');
         return;
       }
-      if (!/\d/.test(shelf.item.price || '')) {
-        showToast('這個商品沒有價格資料');
-        return;
-      }
-      renderShelfPreview();
-      const ok = await printCanvas(el.shelfCanvas, shelf.copies, el.shelfPrintLabel);
-      if (ok) showToast(`已列印 ${shelf.copies} 張上架貼紙（${shelf.item.sku}）`);
+      await runJob({
+        kind: 'shelf', item: it, price: it.price,
+        tag: el.tagCheck.checked ? shelf.copies : 0, qr: el.qrCheck.checked ? shelf.copies : 0,
+        tagCanvas: el.shelfCanvas, qrCanvas: el.qrCanvas
+      }, el.shelfPrintLabel);
+    }
+
+    function renderLogPending() {
+      const n = PrintLog.pending();
+      el.logPending.classList.toggle('hidden', n === 0);
+      el.logPending.textContent = Backend.deviceToken()
+        ? `${n} 筆列印紀錄還沒上傳，連上網路後會自動補傳`
+        : `${n} 筆列印紀錄還沒上傳：這台裝置還沒在店面知識系統登記`;
     }
 
     function initShelf() {
@@ -1062,6 +1096,22 @@
         fPrice: document.getElementById('fPrice'),
         fPage: document.getElementById('fPage'),
         shelfCanvas: document.getElementById('shelfCanvas'),
+        qrCanvas: document.getElementById('qrCanvas'),
+        tagCheck: document.getElementById('tagCheck'),
+        qrCheck: document.getElementById('qrCheck'),
+        qrNote: document.getElementById('qrNote'),
+        shelfEmpty: document.getElementById('shelfEmpty'),
+        shelfPrintCard: document.getElementById('shelfPrintCard'),
+        logPending: document.getElementById('logPending'),
+        doneSheet: document.getElementById('doneSheet'),
+        doneIcon: document.getElementById('doneIcon'),
+        doneTitle: document.getElementById('doneTitle'),
+        doneSub: document.getElementById('doneSub'),
+        doneItem: document.getElementById('doneItem'),
+        donePrice: document.getElementById('donePrice'),
+        nextBtn: document.getElementById('nextBtn'),
+        reprintBtn: document.getElementById('reprintBtn'),
+        reprintOptions: document.getElementById('reprintOptions'),
         shelfMinusBtn: document.getElementById('shelfMinusBtn'),
         shelfPlusBtn: document.getElementById('shelfPlusBtn'),
         shelfCopyDisplay: document.getElementById('shelfCopyDisplay'),
@@ -1077,9 +1127,20 @@
       el.skuForm.addEventListener('submit', e => { e.preventDefault(); searchSku(); });
       el.shelfMinusBtn.addEventListener('click', () => { if (shelf.copies > 1) { shelf.copies--; updateShelfCopiesUI(); } });
       el.shelfPlusBtn.addEventListener('click', () => { if (shelf.copies < 99) { shelf.copies++; updateShelfCopiesUI(); } });
-      el.shelfPrintBtn.addEventListener('click', printShelfLabel);
+      el.shelfPrintBtn.addEventListener('click', printShelfStickers);
+      el.tagCheck.addEventListener('change', updateShelfCopiesUI);
+      el.qrCheck.addEventListener('change', updateShelfCopiesUI);
+      // Typing a new SKU clears the old item, so its stickers cannot be printed by mistake
+      el.skuInput.addEventListener('input', () => {
+        if (!shelf.item) return;
+        shelf.item = null;
+        renderItem();
+      });
+      el.nextBtn.addEventListener('click', printNext);
+      el.reprintBtn.addEventListener('click', askReprint);
       // Another tab (e.g. 店面知識系統) may register or revoke the device meanwhile
-      window.addEventListener('storage', e => { if (e.key === KNOWLEDGE_DEVICE_TOKEN_KEY) renderDbStatus(); });
+      window.addEventListener('storage', e => { if (e.key === Backend.TOKEN_KEY) { renderDbStatus(); renderLogPending(); } });
+      PrintLog.start(renderLogPending);
 
       renderDbStatus();
       renderItem();
@@ -1125,9 +1186,7 @@
       initShelf();
       switchTab(loadTab());
       // Redraw once the web font has loaded so the preview and printed label use the same glyphs
-      if (document.fonts && document.fonts.load) {
-        Promise.all([document.fonts.load('800 62px Inter'), document.fonts.load('400 48px Tinos')]).then(() => { renderLabelPreview(); renderShelfPreview(); }).catch(() => {});
-      }
+      Stickers.fontsReady().then(() => { renderLabelPreview(); renderShelfPreview(); });
     });
   </script>
 </body>

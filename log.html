@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>列印紀錄</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Tinos&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px clamp(12px, 3vw, 36px) 40px; background: #f1f5f9; color: #0f172a; font: 16px/1.5 Inter, 'Noto Sans TC', sans-serif; }
+    main { max-width: 1360px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    h1 { font-size: 28px; margin: 0; }
+    h2 { font-size: 19px; margin: 0; }
+    [hidden] { display: none !important; }
+    header, .filters, .body { display: flex; flex-wrap: wrap; gap: 12px; }
+    header { align-items: baseline; justify-content: space-between; }
+    #count { font-size: 17px; font-weight: 700; }
+    .filters { align-items: flex-end; }
+    .filters label { display: grid; gap: 4px; font-size: 14px; font-weight: 700; color: #475569; }
+    .filters .search { flex: 1 1 220px; }
+    input, select, button { font: inherit; height: 46px; border: 1px solid #94a3b8; border-radius: 12px; background: #fff; color: #0f172a; padding: 0 12px; }
+    input { width: 100%; }
+    select { min-width: 130px; }
+    button { font-weight: 700; cursor: pointer; }
+    .body { gap: 18px; align-items: flex-start; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; }
+    .list { flex: 999 1 640px; min-width: 0; overflow-x: auto; }
+    table { width: 100%; min-width: 780px; border-collapse: collapse; }
+    th { text-align: left; padding: 12px 10px; font-size: 14px; color: #475569; border-bottom: 1px solid #cbd5e1; white-space: nowrap; }
+    td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
+    th:first-child, td:first-child { padding-left: 18px; }
+    tr:last-child td { border-bottom: 0; }
+    tr.selected { background: #eff6ff; }
+    td button { height: 44px; border-radius: 10px; font-size: 15px; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sub { font-size: 14px; color: #475569; }
+    .changed { font-size: 14px; font-weight: 700; color: #b45309; white-space: nowrap; }
+    #message { padding: 36px 20px; text-align: center; color: #475569; }
+    .detail { flex: 1 1 300px; padding: 18px; display: grid; gap: 14px; }
+    canvas { width: 100%; height: auto; display: block; border: 1px solid #94a3b8; border-radius: 8px; }
+    .notice { font-size: 15px; line-height: 1.6; color: #78350f; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 12px; padding: 10px 12px; }
+    dl { margin: 0; }
+    dl div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #e2e8f0; }
+    dl div:last-child { border-bottom: 0; }
+    dt { color: #475569; white-space: nowrap; }
+    dd { margin: 0; font-weight: 700; text-align: right; }
+  </style>
+</head>
+<body>
+<main>
+  <header><h1>列印紀錄</h1><div id="count" role="status"></div></header>
+
+  <div class="filters">
+    <label class="search">SKU、品名或價格<input id="query" placeholder="例如 E059" autocomplete="off" /></label>
+    <label>日期
+      <select id="days">
+        <option value="1">今天</option>
+        <option value="2">昨天和今天</option>
+        <option value="7" selected>最近 7 天</option>
+        <option value="30">最近 30 天</option>
+        <option value="0">全部</option>
+      </select>
+    </label>
+    <label>哪家店<select id="store"></select></label>
+    <label>貼紙<select id="kind"></select></label>
+    <button id="reload" type="button">重新整理</button>
+  </div>
+
+  <div class="body">
+    <div class="card list">
+      <table id="table" hidden>
+        <thead><tr>
+          <th scope="col">時間</th><th scope="col">店／裝置</th><th scope="col">商品</th><th scope="col">貼紙</th>
+          <th scope="col" class="num">印出的價格</th><th scope="col" class="num">張數</th><th></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="message"></div>
+    </div>
+
+    <section id="detail" class="card detail" hidden>
+      <h2>當時印出的貼紙</h2>
+      <canvas id="tagCanvas" width="240" height="96" role="img" aria-label="標價貼紙"></canvas>
+      <canvas id="qrCanvas" width="240" height="96" role="img" aria-label="QR 貼紙"></canvas>
+      <div id="notice" class="notice"></div>
+      <dl id="facts"></dl>
+    </section>
+  </div>
+</main>
+
+<script src="vendor/qrcode-generator-2.0.4.js"></script>
+<script src="stickers.js"></script>
+<script src="backend.js"></script>
+<script>
+  // Read-only view of the 列印紀錄 sheet for the shop owner. Not linked from the clerk app.
+  const $ = id => document.getElementById(id);
+  const ALL = '全部';
+  const LATE_MS = 5 * 60 * 1000;
+  let rows = [];
+  let selectedId = '';
+  let truncated = false;
+  let request = 0;
+
+  function node(tag, text, className) {
+    const n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (className) n.className = className;
+    return n;
+  }
+
+  // "2026-12-24 15:32:10" in Taipei time -> "12/24 15:32"
+  const shortTime = t => `${t.slice(5, 7)}/${t.slice(8, 10)} ${t.slice(11, 16)}`;
+  const ms = t => Date.parse(t.replace(' ', 'T') + '+08:00');
+  const place = r => (r.device.includes(r.store) ? r.device : [r.store, r.device].filter(Boolean).join(' ')) || '未命名裝置';
+  const money = v => (Number(v) ? Stickers.formatPrice(v) : '—');
+
+  function prepare(r, prices) {
+    const now = r.tag && r.sku ? Stickers.normalizePrice(prices[r.sku]) : '';
+    return {
+      ...r,
+      manual: !r.sku,
+      total: r.tag + r.qr,
+      priceNow: now && now !== r.price ? now : '',
+      late: ms(r.received) - ms(r.at) > LATE_MS
+    };
+  }
+
+  function fillOptions(select, values) {
+    const old = select.value;
+    select.replaceChildren(...[ALL, ...new Set(values)].map(v => node('option', v)));
+    select.value = [...select.options].some(o => o.value === old) ? old : ALL;
+  }
+
+  function showMessage(text) {
+    $('message').textContent = text;
+    $('message').hidden = !text;
+  }
+
+  async function load() {
+    const mine = ++request;
+    rows = [];
+    render();
+    if (!Backend.deviceToken()) {
+      showMessage('這台裝置還沒在店面知識系統登記，請先用這個瀏覽器完成登記，再回到這一頁。');
+      return;
+    }
+    showMessage('讀取中…');
+    try {
+      const res = await Backend.get({ action: 'logs', days: $('days').value });
+      if (mine !== request) return;
+      rows = res.rows.map(r => prepare(r, res.prices));
+      truncated = res.truncated;
+      fillOptions($('store'), rows.map(r => r.store).filter(Boolean));
+      fillOptions($('kind'), rows.map(r => r.kind));
+      render();
+    } catch (e) {
+      if (mine !== request) return;
+      showMessage(e.code === 'unknown_action'
+        ? '後端程式還沒更新，請先重新部署 Code.gs。'
+        : '讀取失敗：' + (e.message || '請檢查網路'));
+    }
+  }
+
+  function render() {
+    const q = $('query').value.trim().toUpperCase().replace(/[$,]/g, '');
+    const picked = (id, v) => !$(id).value || $(id).value === ALL || $(id).value === v;
+    const shown = rows.filter(r => picked('store', r.store) && picked('kind', r.kind) &&
+      (!q || (r.sku + ' ' + r.name).toUpperCase().includes(q) || r.price === q));
+
+    $('count').textContent = rows.length
+      ? `${shown.length} 筆，共 ${shown.reduce((n, r) => n + r.total, 0)} 張${truncated ? '（只顯示最新的 5000 筆）' : ''}` : '';
+    $('table').hidden = !shown.length;
+    showMessage(shown.length ? '' : '沒有符合的紀錄');
+    if (!shown.some(r => r.id === selectedId)) selectedId = shown.length ? shown[0].id : '';
+    $('rows').replaceChildren(...shown.map(row));
+    renderDetail(shown.find(r => r.id === selectedId));
+  }
+
+  function row(r) {
+    const tr = node('tr', null, r.id === selectedId ? 'selected' : '');
+    const cell = (className, ...parts) => {
+      const td = node('td', null, className);
+      td.append(...parts.filter(Boolean));
+      tr.append(td);
+    };
+    cell('time', shortTime(r.at));
+    cell('', place(r));
+    cell('', node('strong', r.sku || '沒有指定商品'), r.sku && node('div', [r.name, r.color].filter(Boolean).join('・'), 'sub'));
+    cell('', r.kind, r.reprint && node('div', '重印', 'sub'), r.note && node('div', r.note, 'sub'));
+    cell('num', node('strong', money(r.price)), r.priceNow && node('div', '現價 ' + money(r.priceNow), 'changed'));
+    cell('num', String(r.total));
+    const b = node('button', '查看');
+    b.type = 'button';
+    b.setAttribute('aria-label', `查看 ${shortTime(r.at)} 印的 ${r.sku || '標價'}`);
+    b.addEventListener('click', () => {
+      selectedId = r.id;
+      document.querySelectorAll('tr.selected').forEach(t => t.classList.remove('selected'));
+      tr.classList.add('selected');
+      renderDetail(r);
+      $('detail').scrollIntoView({ block: 'nearest' });
+    });
+    cell('num', b);
+    return tr;
+  }
+
+  function renderDetail(r) {
+    $('detail').hidden = !r;
+    if (!r) return;
+    $('tagCanvas').hidden = !r.tag;
+    $('qrCanvas').hidden = !r.qr;
+    if (r.manual) Stickers.drawPrice($('tagCanvas'), r.price);
+    else Stickers.drawShelf($('tagCanvas'), r);
+    if (r.qr) Stickers.drawQr($('qrCanvas'), r.sku, r.mark);
+
+    $('notice').hidden = !r.priceNow && !r.manual;
+    $('notice').textContent = r.manual
+      ? '價格是店員自己輸入的，查不到貼在哪個商品上。'
+      : `商品表現在的價格是 ${money(r.priceNow)}，和印出的不同。帽子上可能還貼著舊價格。`;
+
+    const facts = [['時間', shortTime(r.at)], ['店／裝置', place(r)]];
+    if (r.tag) facts.push(['標價貼紙', `${r.tag} 張`]);
+    if (r.qr) facts.push(['QR 貼紙', `${r.qr} 張`]);
+    if (r.mark) facts.push(['標記', r.mark]);
+    if (r.reprint) facts.push(['重印', '是']);
+    if (r.note) facts.push(['標籤機狀況', r.note]);
+    if (r.late) facts.push(['斷網後補傳', shortTime(r.received)]);
+    $('facts').replaceChildren(...facts.map(([k, v]) => {
+      const d = node('div');
+      d.append(node('dt', k), node('dd', v));
+      return d;
+    }));
+  }
+
+  $('query').addEventListener('input', render);
+  $('store').addEventListener('change', render);
+  $('kind').addEventListener('change', render);
+  $('days').addEventListener('change', load);
+  $('reload').addEventListener('click', load);
+  Stickers.fontsReady().then(() => renderDetail(rows.find(r => r.id === selectedId)));
+  load();
+</script>
+</body>
+</html>

@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>QR 貼紙測試</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 12px 12px 72px; background: #f1f5f9; color: #0f172a; font: 16px/1.5 Inter, 'Noto Sans TC', sans-serif; }
+    main { max-width: 448px; margin: 0 auto; display: grid; gap: 14px; }
+    section, header { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    h1 { font-size: 17px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 10px; }
+    #status { font-size: 13px; color: #475569; }
+    button, select, input { font: inherit; border-radius: 12px; }
+    button { border: 0; background: #0f172a; color: #fff; font-weight: 600; padding: 12px 14px; }
+    button:disabled { background: #94a3b8; }
+    button.light { background: #e2e8f0; color: #0f172a; }
+    #connectBtn { background: #2563eb; white-space: nowrap; }
+    #connectBtn.on { background: #047857; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { font-size: 13px; color: #475569; display: grid; gap: 4px; }
+    input, select { width: 100%; min-width: 0; border: 2px solid #e2e8f0; background: #f8fafc; color: #0f172a; padding: 9px 12px; font-size: 18px; font-weight: 600; }
+    .marks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .marks button[aria-pressed=true] { background: #0f172a; color: #fff; }
+    .label-card { border: 1px dashed #cbd5e1; border-radius: 12px; padding: 12px; margin-top: 12px; display: grid; gap: 10px; }
+    .label-card strong { font-size: 14px; }
+    canvas.sticker { width: 100%; height: auto; display: block; border: 1px solid #cbd5e1; border-radius: 6px; image-rendering: pixelated; }
+    #printBothBtn { width: 100%; margin-top: 12px; }
+    .notice { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+    [hidden] { display: none !important; }
+    #viewer { position: relative; margin-top: 12px; border-radius: 12px; overflow: hidden; background: #0f172a; }
+    #video { width: 100%; display: block; }
+    #viewer::after { content: ''; position: absolute; inset: 0; margin: auto; height: 60%; aspect-ratio: 1; border: 3px solid #fff; border-radius: 12px; pointer-events: none; }
+    #scanResult { margin-top: 12px; border-radius: 12px; padding: 12px; background: #ecfdf5; color: #065f46; }
+    #scanSku { font-size: 34px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+    #scanInfo { font-size: 14px; }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90vw; background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>QR 貼紙測試</h1>
+      <div id="status" role="status">尚未連線印表機</div>
+    </div>
+    <button id="connectBtn" type="button">連線 P15</button>
+  </header>
+
+  <div id="bleWarning" class="notice" hidden>這個瀏覽器不能連線印表機。請用 Android 的 Chrome 開啟。</div>
+
+  <section>
+    <h2>列印</h2>
+    <div class="row">
+      <label>SKU
+        <input id="skuInput" value="S307" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+      </label>
+      <label>標記（可留白）
+        <input id="markInput" value="大" maxlength="6" autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="marks" role="group" aria-label="常用標記">
+        <button type="button" class="light" data-mark="大">大</button>
+        <button type="button" class="light" data-mark="小">小</button>
+        <button type="button" class="light" data-mark="">留白</button>
+      </div>
+      <label>列印濃度
+        <select id="densitySelect">
+          <option value="1">淡 (1)</option>
+          <option value="2">標準 (2)</option>
+          <option value="3">深 (3)</option>
+        </select>
+      </label>
+      <label>每種張數
+        <select id="copiesSelect">
+          <option>1</option><option>2</option><option>3</option><option>5</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="label-card">
+      <strong>小版：QR 約 8 mm</strong>
+      <canvas id="canvasSmall" class="sticker" width="240" height="96"></canvas>
+      <button id="printSmallBtn" type="button">列印小版</button>
+    </div>
+    <div class="label-card">
+      <strong>大版：QR 約 10.5 mm</strong>
+      <canvas id="canvasLarge" class="sticker" width="240" height="96"></canvas>
+      <button id="printLargeBtn" type="button">列印大版</button>
+    </div>
+    <button id="printBothBtn" type="button">兩種都印</button>
+  </section>
+
+  <section>
+    <h2>掃描</h2>
+    <button id="scanBtn" type="button">開啟鏡頭</button>
+    <div id="viewer" hidden><video id="video" playsinline muted></video></div>
+    <label id="zoomRow" hidden style="margin-top:12px">鏡頭放大
+      <input id="zoomInput" type="range" />
+    </label>
+    <div id="scanResult" aria-live="polite" hidden>
+      <div id="scanSku"></div>
+      <div id="scanInfo"></div>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="vendor/qrcode-generator-2.0.4.js"></script>
+<script>
+  // Standalone test page for the second (QR) sticker. It deliberately shares no code with
+  // index.html so nothing here can change what clerks print. The BLE part mirrors index.html.
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  let toastTimer = null;
+  function showToast(msg, duration = 3000) {
+    $('toast').textContent = msg;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('show'), duration);
+  }
+
+  // Start from the density / rotation this device already uses; read only, never written back.
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('p15_price_app_v1') || '{}') || {}; } catch (e) {}
+  const flip180 = saved.flip180 === true;
+  $('densitySelect').value = ['1', '2', '3'].includes(String(saved.density)) ? String(saved.density) : '3';
+
+  // ===================== Sticker layout =====================
+  // 12 x 30 mm at 203 DPI = 96 x 240 dots
+  const LABEL_W = 240;
+  const LABEL_H = 96;
+  const QR_MODULES = 21; // version 1: at error level H it holds up to 10 characters of A-Z 0-9 -
+  const LAYOUTS = {
+    small: { canvas: $('canvasSmall'), dots: 3 }, // 63 dots, quiet zone 5.5 modules above and below
+    large: { canvas: $('canvasLarge'), dots: 4 }  // 84 dots, quiet zone only 1.5 modules above and below
+  };
+  const FONT = 'Inter, "Noto Sans TC", sans-serif';
+
+  const cleanSku = v => v.toUpperCase().replace(/[^0-9A-Z-]/g, '').slice(0, 10);
+
+  function fitFont(ctx, text, maxW, start, min, weight) {
+    let size = start;
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    while (ctx.measureText(text).width > maxW && size > min) {
+      size--;
+      ctx.font = `${weight} ${size}px ${FONT}`;
+    }
+  }
+
+  function drawSticker({ canvas, dots }, sku, mark) {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, LABEL_W, LABEL_H);
+    if (!sku) return;
+    ctx.save();
+    if (flip180) {
+      ctx.translate(LABEL_W, LABEL_H);
+      ctx.scale(-1, -1);
+    }
+    ctx.fillStyle = '#000';
+
+    const qr = qrcode(1, 'H');
+    qr.addData(sku, 'Alphanumeric');
+    qr.make();
+    const size = QR_MODULES * dots;
+    const quiet = 4 * dots;
+    const left = quiet;
+    const top = Math.floor((LABEL_H - size) / 2);
+    for (let r = 0; r < QR_MODULES; r++) {
+      for (let c = 0; c < QR_MODULES; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect(left + c * dots, top + r * dots, dots, dots);
+      }
+    }
+
+    const textLeft = left + size + quiet;
+    const textW = LABEL_W - textLeft - 6;
+    const cx = textLeft + textW / 2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    fitFont(ctx, sku, textW, 48, 14, 600);
+    ctx.fillText(sku, cx, mark ? 34 : LABEL_H / 2 + 2, textW);
+    if (mark) {
+      fitFont(ctx, mark, textW, 32, 14, 600);
+      ctx.fillText(mark, cx, 74, textW);
+    }
+    ctx.restore();
+  }
+
+  function renderStickers() {
+    const sku = cleanSku($('skuInput').value);
+    const mark = $('markInput').value.trim();
+    document.querySelectorAll('[data-mark]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mark === mark));
+    Object.values(LAYOUTS).forEach(l => drawSticker(l, sku, mark));
+    updateButtons();
+  }
+
+  // Rotate 90 degrees clockwise into the 96 x 240 1-bit raster the printer expects
+  function encodeBitmap(canvas) {
+    const src = canvas.getContext('2d').getImageData(0, 0, LABEL_W, LABEL_H).data;
+    const bytesPerRow = LABEL_H / 8;
+    const data = new Uint8Array(bytesPerRow * LABEL_W);
+    for (let y = 0; y < LABEL_W; y++) {
+      for (let x = 0; x < LABEL_H; x++) {
+        const i = ((LABEL_H - 1 - x) * LABEL_W + y) * 4;
+        const gray = src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114;
+        if (gray < 140) data[y * bytesPerRow + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+    }
+    return { bytesPerRow, height: LABEL_W, data };
+  }
+
+  // ===================== P15 over Web Bluetooth (same protocol as index.html) =====================
+  const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
+  const MAIN = { service: uuid('ff00'), rx: uuid('ff01'), tx: uuid('ff02'), cx: uuid('ff03') };
+  const ALT = {
+    service: '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+    rx: '49535343-1e4d-4bd9-ba61-23c647249616',
+    tx: '49535343-8841-43f4-a8d4-ecbe34729bb3'
+  };
+  const PACKET_SIZE = 95;
+  const printer = { device: null, tx: null, credits: 4, busy: false, ack: null };
+
+  function updateButtons() {
+    const off = printer.busy || !cleanSku($('skuInput').value);
+    ['printSmallBtn', 'printLargeBtn', 'printBothBtn'].forEach(id => { $(id).disabled = off; });
+  }
+
+  function setConnected(name) {
+    $('status').textContent = name ? `已連線：${name}` : '尚未連線印表機';
+    $('connectBtn').textContent = name ? '中斷連線' : '連線 P15';
+    $('connectBtn').classList.toggle('on', !!name);
+  }
+
+  function onStatus(event) {
+    const v = event.target.value;
+    if (!v || !v.byteLength) return;
+    const b0 = v.getUint8(0);
+    if (b0 === 0xFF && v.byteLength >= 2) {
+      const msg = { 1: '印表機缺紙', 2: '印表機上蓋沒關好', 3: '印字頭過熱，請稍候再印', 4: '印表機電量過低，請充電' }[v.getUint8(1)];
+      if (msg) showToast(msg);
+    } else if ([0xAA, 0x4F, 0x4B].includes(b0) && printer.ack) {
+      printer.ack();
+    }
+  }
+
+  async function connectPrinter() {
+    if (printer.device && printer.device.gatt.connected) {
+      printer.device.gatt.disconnect();
+      return;
+    }
+    if (!navigator.bluetooth) {
+      showToast('這個瀏覽器不能連線印表機');
+      return;
+    }
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: 'P15' }],
+        optionalServices: [MAIN.service, ALT.service]
+      });
+      device.addEventListener('gattserverdisconnected', () => {
+        printer.tx = null;
+        setConnected('');
+        showToast('印表機已中斷連線');
+      });
+      const server = await device.gatt.connect();
+      let ids = MAIN;
+      let service;
+      try {
+        service = await server.getPrimaryService(MAIN.service);
+      } catch (e) {
+        ids = ALT;
+        service = await server.getPrimaryService(ALT.service);
+      }
+      const rx = await service.getCharacteristic(ids.rx);
+      const tx = await service.getCharacteristic(ids.tx);
+      printer.credits = 4;
+      if (ids.cx) {
+        try {
+          const cx = await service.getCharacteristic(ids.cx);
+          cx.addEventListener('characteristicvaluechanged', e => {
+            const v = e.target.value;
+            if (v && v.byteLength >= 2 && v.getUint8(0) === 1) printer.credits += v.getUint8(1);
+          });
+          await cx.startNotifications();
+        } catch (e) {}
+      }
+      rx.addEventListener('characteristicvaluechanged', onStatus);
+      await rx.startNotifications();
+      printer.device = device;
+      printer.tx = tx;
+      setConnected(device.name || 'P15');
+    } catch (err) {
+      if (err.name !== 'NotFoundError') showToast('連線失敗：' + (err.message || '請確認藍牙已開啟'));
+    }
+  }
+
+  async function sendBytes(bytes) {
+    for (let offset = 0; offset < bytes.length; offset += PACKET_SIZE) {
+      for (let waited = 0; printer.credits <= 0 && waited < 1000; waited += 20) await sleep(20);
+      if (printer.credits <= 0) printer.credits = 1;
+      if (!printer.tx) throw new Error('印表機已中斷連線');
+      const chunk = bytes.slice(offset, offset + PACKET_SIZE);
+      if (printer.tx.properties.writeWithoutResponse && printer.tx.writeValueWithoutResponse) {
+        await printer.tx.writeValueWithoutResponse(chunk);
+      } else {
+        await printer.tx.writeValue(chunk);
+      }
+      printer.credits--;
+      await sleep(30);
+    }
+  }
+
+  function buildJob(canvas, density) {
+    const { bytesPerRow, height, data } = encodeBitmap(canvas);
+    return new Uint8Array([
+      0x1F, 0x70, 0x02, density,
+      ...new Array(15).fill(0),
+      0x10, 0xFF, 0xF1, 0x02,
+      0x1D, 0x76, 0x30, 0x00, bytesPerRow & 0xFF, bytesPerRow >> 8, height & 0xFF, height >> 8,
+      ...data,
+      0x1D, 0x0C,
+      0x10, 0xFF, 0xF1, 0x45
+    ]);
+  }
+
+  async function printStickers(layouts) {
+    if (printer.busy) return;
+    if (!printer.tx) {
+      showToast('請先按右上角「連線 P15」');
+      return;
+    }
+    // Snapshot every job first so editing the fields mid-print cannot change it
+    const density = Number($('densitySelect').value);
+    const copies = Number($('copiesSelect').value);
+    const jobs = layouts.flatMap(l => new Array(copies).fill(buildJob(l.canvas, density)));
+    printer.busy = true;
+    updateButtons();
+    try {
+      for (let i = 0; i < jobs.length; i++) {
+        showToast(`列印中 ${i + 1} / ${jobs.length}`, 8000);
+        const acked = new Promise(resolve => {
+          printer.ack = resolve;
+          setTimeout(resolve, 4500);
+        });
+        await sendBytes(jobs[i]);
+        await acked;
+        printer.ack = null;
+        if (i < jobs.length - 1) await sleep(250);
+      }
+      showToast(`已送出 ${jobs.length} 張`);
+    } catch (err) {
+      showToast('列印失敗：' + (err.message || '請重試'));
+    } finally {
+      printer.ack = null;
+      printer.busy = false;
+      updateButtons();
+    }
+  }
+
+  // ===================== Camera scanning =====================
+  const scan = { stream: null, detect: null, engine: '', run: 0 };
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('掃描程式載入失敗，請檢查網路'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function useFallbackDetector() {
+    if (!window.jsQR) await loadScript('vendor/jsQR-1.4.0.js');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    scan.engine = '備援';
+    scan.detect = async video => {
+      // Only the middle of the picture, at full resolution: small codes need the pixels
+      const side = Math.round(Math.min(video.videoWidth, video.videoHeight) * 0.7);
+      canvas.width = canvas.height = side;
+      ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, side, side);
+      const hit = jsQR(ctx.getImageData(0, 0, side, side).data, side, side);
+      return hit ? hit.data : '';
+    };
+  }
+
+  // Chrome's built-in detector where it exists, otherwise the bundled jsQR.
+  // ?engine=jsqr forces the fallback so it can be tried on a device that has both.
+  async function prepareDetector() {
+    if (scan.detect) return;
+    const forced = new URLSearchParams(location.search).get('engine') === 'jsqr';
+    if (!forced && 'BarcodeDetector' in window) {
+      try {
+        if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+          const detector = new BarcodeDetector({ formats: ['qr_code'] });
+          scan.engine = 'Chrome 內建';
+          scan.detect = async video => ((await detector.detect(video))[0] || {}).rawValue || '';
+          return;
+        }
+      } catch (e) {}
+    }
+    await useFallbackDetector();
+  }
+
+  function stopScan() {
+    scan.run++;
+    if (scan.stream) scan.stream.getTracks().forEach(t => t.stop());
+    scan.stream = null;
+    $('video').srcObject = null;
+    $('viewer').hidden = true;
+    $('zoomRow').hidden = true;
+    $('scanBtn').textContent = $('scanResult').hidden ? '開啟鏡頭' : '再掃一張';
+    $('scanBtn').classList.remove('light');
+  }
+
+  function setupZoom(track) {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (!caps.zoom || !(caps.zoom.max > caps.zoom.min)) return;
+    const z = $('zoomInput');
+    z.min = caps.zoom.min;
+    z.max = Math.min(caps.zoom.max, 5);
+    z.step = caps.zoom.step || 0.1;
+    z.value = track.getSettings().zoom || caps.zoom.min;
+    z.oninput = () => track.applyConstraints({ advanced: [{ zoom: Number(z.value) }] }).catch(() => {});
+    $('zoomRow').hidden = false;
+  }
+
+  async function startScan() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('這個瀏覽器不能使用鏡頭');
+      return;
+    }
+    const run = ++scan.run;
+    $('scanResult').hidden = true;
+    $('scanBtn').textContent = '關閉鏡頭';
+    $('scanBtn').classList.add('light');
+    try {
+      await prepareDetector();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      });
+      if (run !== scan.run) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      scan.stream = stream;
+      const video = $('video');
+      video.srcObject = stream;
+      $('viewer').hidden = false;
+      await video.play();
+      const track = stream.getVideoTracks()[0];
+      setupZoom(track);
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if ((caps.focusMode || []).includes('continuous')) {
+        track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      }
+
+      const started = performance.now();
+      while (run === scan.run) {
+        let text = '';
+        try {
+          text = await scan.detect(video);
+        } catch (e) {
+          // The built-in detector can exist yet fail (e.g. Google Play services missing)
+          if (scan.engine !== '備援') await useFallbackDetector();
+        }
+        if (text && run === scan.run) {
+          showScanResult(text, (performance.now() - started) / 1000);
+          stopScan();
+          return;
+        }
+        await sleep(80);
+      }
+    } catch (err) {
+      if (run !== scan.run) return;
+      stopScan();
+      showToast(err.name === 'NotAllowedError' ? '請允許這個網頁使用鏡頭' : '鏡頭無法開啟：' + (err.message || '請重試'), 4500);
+    }
+  }
+
+  function showScanResult(text, seconds) {
+    $('scanSku').textContent = text;
+    $('scanInfo').textContent = `花了 ${seconds.toFixed(1)} 秒・掃描方式：${scan.engine}`;
+    $('scanResult').hidden = false;
+    if (navigator.vibrate) navigator.vibrate(80);
+  }
+
+  // ===================== Init =====================
+  $('skuInput').addEventListener('input', renderStickers);
+  $('skuInput').addEventListener('change', () => { $('skuInput').value = cleanSku($('skuInput').value); });
+  $('markInput').addEventListener('input', renderStickers);
+  document.querySelectorAll('[data-mark]').forEach(b => b.addEventListener('click', () => {
+    $('markInput').value = b.dataset.mark;
+    renderStickers();
+  }));
+  $('connectBtn').addEventListener('click', connectPrinter);
+  $('printSmallBtn').addEventListener('click', () => printStickers([LAYOUTS.small]));
+  $('printLargeBtn').addEventListener('click', () => printStickers([LAYOUTS.large]));
+  $('printBothBtn').addEventListener('click', () => printStickers([LAYOUTS.small, LAYOUTS.large]));
+  $('scanBtn').addEventListener('click', () => (scan.stream || $('scanBtn').classList.contains('light') ? stopScan() : startScan()));
+  document.addEventListener('visibilitychange', () => { if (document.hidden && scan.stream) stopScan(); });
+
+  $('bleWarning').hidden = !!navigator.bluetooth && window.isSecureContext;
+  renderStickers();
+  // Redraw once the web font is in so preview and print use the same glyphs
+  Promise.all([document.fonts.load('600 48px Inter'), document.fonts.load('500 24px Inter')]).then(renderStickers).catch(() => {});
+</script>
+</body>
+</html>
