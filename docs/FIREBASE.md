@@ -31,8 +31,9 @@ Firebase 專案 `supplies-test-eb3312` 與備品管理系統共用（Firestore �
    - 更新 `Code.gs`，新增 `Firebase.gs`、`Devices.gs`，儲存。
 3. 重新整理試算表，選單「標籤機 → 啟用同步與裝置碼」。第一次會要求授權，允許後**再按一次**。完成後會多出「同步狀態」和「標籤裝置」兩張工作表。
 4. 部署 → 管理部署作業 → 編輯 → 新版本 → 部署。用第 3 步的同一個帳號，而且要在授權之後才部署，否則線上查詢會因為缺少新授權而中斷。
-5. 用一台裝置開 `https://kuohankp-source.github.io/bluetooth01/?firebase=1` 試用。查一個 SKU，畫面上方顯示「商品資料 月/日 時:分」就是從 Firebase 讀取。`?firebase=0` 可以切回試算表。
-6. 確認沒問題後，把 `products.js` 的 `FIREBASE_DEFAULT` 改成 `true`，並更新 `sw.js` 的 `CACHE_VERSION`，全部裝置就會切換。
+5. 在 App 查一個 SKU，畫面上方顯示「商品資料 月/日 時:分」就是從 Firebase 讀取；「Google 試算表（備援）」表示 Firebase 沒讀到。單一裝置可以用 `?firebase=0` 切回試算表，`?firebase=1` 恢復。
+
+2026-12-25 起全部裝置預設使用 Firebase。要全部切回試算表，把 `products.js` 的 `FIREBASE_DEFAULT` 改成 `false`，並更新 `sw.js` 的 `CACHE_VERSION`。
 
 第 3 步若出現「Firebase 回應 403」且提到 API 未啟用，到 Apps Script「專案設定 → Google Cloud Platform 專案」改成專案編號 `547675388608`，再重做一次。
 
@@ -71,6 +72,6 @@ Firebase 專案 `supplies-test-eb3312` 與備品管理系統共用（Firestore �
 
 | 現象 | 處理 |
 | :--- | :--- |
-| 加了 `?firebase=1` 仍顯示「Google 試算表」 | Apps Script 沒有重新部署，或規則沒有加上。失敗後約 10 分鐘才會再試，也可以重新開啟 App |
+| 一直顯示「Google 試算表（備援）」 | Apps Script 沒有重新部署，或規則沒有發布（在 Firebase 主控台看規則版本清單的日期）。失敗後約 10 分鐘才會再試，也可以重新開啟 App |
 | 改了價格 App 還是舊價 | 看「同步狀態」的結果和完成時間，再勾選「立即同步」 |
 | 勾選「立即同步」沒有反應 | 觸發器不見了，重做一次「啟用同步與裝置碼」 |
