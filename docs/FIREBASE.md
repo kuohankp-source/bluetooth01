@@ -14,7 +14,7 @@ App：① Firebase ──3 秒沒回應──▶ ② 試算表（Code.gs）─�
 | :--- | :--- |
 | `label_catalog/meta` | 各包的雜湊、商品筆數、同步時間 |
 | `label_catalog/p00`～`p15` | 商品，依 SKU 分成 16 包，每包是一段 JSON |
-| `label_devices/{uid}` | 可以讀取的裝置（`uid` = `label-` + token 的 SHA-256） |
+| `label_devices/{uid}` | 可以讀取的裝置：`active`、店、名稱、`owner`（裝置 token 的 SHA-256）。`uid` 是該裝置的 Firebase 匿名帳號 |
 
 - 每次查詢只讀 `meta`，雜湊不同的包才重新下載。權限規則每次會再讀一次 `label_devices`，所以平常一次查詢算 2 次讀取，新裝置第一次約 34 次。同步最多寫 17 份商品文件，加上被停用的裝置。
 - 商品不限種類，全部同步。SKU 重複、沒有價格或價格不是正數的商品，只送 SKU 和原因，App 會擋下列印，並列在「同步狀態」。
@@ -23,34 +23,54 @@ App：① Firebase ──3 秒沒回應──▶ ② 試算表（Code.gs）─�
 
 ## 第一次設定
 
-1. Firebase 主控台：確認已建立 Firestore 資料庫，並在 Authentication 按過「開始使用」（不需要啟用任何登入方式）。
-2. Firestore →「規則」：把 `firestore.rules` 裡 `isLabelDevice()` 和 `match /label_catalog/{doc}` **加進現有規則**，不要整份覆蓋。先檢查兩件事：
-   - 現有規則若有 `match /{document=**}` 之類涵蓋全部的允許，商品資料會跟著被讀到，要先縮小範圍。
-   - 現有規則若只檢查 `request.auth != null`，標籤機裝置登入後也會符合，要排除 `request.auth.token.labelApp`。
-3. Google Cloud 主控台 → IAM 與管理 → 服務帳戶：建立一個專用帳戶，角色選「Cloud Datastore 使用者」，再建立 JSON 金鑰。這個角色能讀寫同專案的所有 Firestore 資料，金鑰請勿外流，也不要放進 repo 或對話。
-4. 商品試算表 → 擴充功能 → Apps Script：更新 `Code.gs`，另外新增檔案 `Firebase.gs`，儲存。
-5. 重新整理試算表，選單「標籤機 → Firebase 設定」，貼上 JSON 金鑰和專案設定裡的「網路 API 金鑰」，按「儲存並開始同步」。完成後刪除下載的 JSON 檔。
-6. Apps Script → 部署 → 管理部署作業 → 編輯 → 新版本 → 部署。必須用和第 5 步相同的 Google 帳號部署，因為金鑰存在該帳號的 UserProperties。
-7. 用一台裝置開 `https://kuohankp-source.github.io/bluetooth01/?firebase=1` 試用。畫面上方顯示「商品資料 月/日 時:分」就是從 Firebase 讀取。`?firebase=0` 可以切回試算表。
-8. 確認沒問題後，把 `products.js` 的 `FIREBASE_DEFAULT` 改成 `true`，並更新 `sw.js` 的 `CACHE_VERSION`，全部裝置就會切換。
+Firebase 專案 `supplies-test-eb3312` 與備品管理系統共用（Firestore 和匿名登入都已啟用）。寫入使用 Hank 的 Google 授權，不需要服務帳戶金鑰。
+
+1. Firebase 主控台 → Firestore →「規則」：先複製一份現有規則備份，再把 `firestore.rules` 的內容貼在 `match /databases/{database}/documents {` 的下一行，發布。**不要整份覆蓋**。
+2. 商品試算表 → 擴充功能 → Apps Script：
+   - 專案設定勾選「在編輯器中顯示 appsscript.json」，用 repo 的版本取代。
+   - 更新 `Code.gs`，新增 `Firebase.gs`、`Devices.gs`，儲存。
+3. 重新整理試算表，選單「標籤機 → 啟用同步與裝置碼」。第一次會要求授權，允許後**再按一次**。完成後會多出「同步狀態」和「標籤裝置」兩張工作表。
+4. 部署 → 管理部署作業 → 編輯 → 新版本 → 部署。用第 3 步的同一個帳號，而且要在授權之後才部署，否則線上查詢會因為缺少新授權而中斷。
+5. 用一台裝置開 `https://kuohankp-source.github.io/bluetooth01/?firebase=1` 試用。查一個 SKU，畫面上方顯示「商品資料 月/日 時:分」就是從 Firebase 讀取。`?firebase=0` 可以切回試算表。
+6. 確認沒問題後，把 `products.js` 的 `FIREBASE_DEFAULT` 改成 `true`，並更新 `sw.js` 的 `CACHE_VERSION`，全部裝置就會切換。
+
+第 3 步若出現「Firebase 回應 403」且提到 API 未啟用，到 Apps Script「專案設定 → Google Cloud Platform 專案」改成專案編號 `547675388608`，再重做一次。
+
+## 裝置碼
+
+在「標籤裝置」每列填店和裝置名稱，會自動產生 8 碼裝置碼（英文大寫和數字，沒有 0、1、I、L、O）。店員在 App 的「商品上架」輸入一次就完成。
+
+- 一個碼只能啟用一台。解除安裝、清除資料或換機時，勾選「重設」會停掉舊裝置並產生新碼。
+- 勾選「停用」立即生效；取消勾選就恢復。
+- 列印紀錄的店和裝置名稱以這張表為準。店名請和班表的寫法一致。
+- App 自己產生密鑰（`p15_device_token`），試算表只存雜湊。隱藏的「系統用」兩欄請勿修改。
+- 在店面知識系統登記過的裝置仍可使用，不用重新輸入。
+- 裝置碼和備品管理系統的裝置碼無關，兩邊不能互用。
+
+| `activate` 的錯誤代碼 | 意思 |
+| :--- | :--- |
+| `code_not_found` | 沒有這個碼 |
+| `code_used` | 已經啟用在別台 |
+| `code_disabled` | 已停用 |
+| `too_many_tries` | 10 分鐘內共輸錯 20 次，暫停啟用 |
 
 ## 修改
 
 | 想改 | 改哪裡 |
 | :--- | :--- |
 | 來源工作表 | `Code.gs` 的 `PRODUCT_SHEET`，改完要重新部署 |
-| 每日同步時間 | `Firebase.gs` 的 `FB_SYNC_HOUR`，改完重做一次「Firebase 設定」 |
+| 每日同步時間 | `Firebase.gs` 的 `FB_SYNC_HOUR`，改完重做一次「啟用同步與裝置碼」 |
 | 改由其他系統供應商品 | `products.js` 的 `find()`，App 其他部分只使用它 |
 | 其他後端功能改價後立即生效 | 寫完試算表後呼叫 `syncProducts_(false)` |
 
 ## 停用裝置
 
-在知識系統停用裝置後，下一次同步（每日或立即）就會停止它讀取 Firebase。該裝置下次連網開啟 App 或查詢時，存在裡面的商品資料也會清除。一直不連網的裝置無法清除。
+在「標籤裝置」停用或重設會立即生效。在知識系統停用的裝置，要到下一次同步（每日或立即）才會停止讀取 Firebase。該裝置下次連網開啟 App 或查詢時，存在裡面的商品資料也會清除。一直不連網的裝置無法清除。
 
 ## 疑難排解
 
 | 現象 | 處理 |
 | :--- | :--- |
-| 加了 `?firebase=1` 仍顯示「Google 試算表」 | Apps Script 沒有重新部署、部署帳號和設定金鑰的帳號不同、沒有啟用 Authentication，或規則沒有加上 |
+| 加了 `?firebase=1` 仍顯示「Google 試算表」 | Apps Script 沒有重新部署，或規則沒有加上。失敗後約 10 分鐘才會再試，也可以重新開啟 App |
 | 改了價格 App 還是舊價 | 看「同步狀態」的結果和完成時間，再勾選「立即同步」 |
-| 勾選「立即同步」沒有反應 | 觸發器不見了，重做一次「Firebase 設定」 |
+| 勾選「立即同步」沒有反應 | 觸發器不見了，重做一次「啟用同步與裝置碼」 |

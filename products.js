@@ -10,6 +10,7 @@ const Products = (() => {
   const FIREBASE_WAIT_MS = 3000;
   const SHEET_WAIT_MS = 20000;
   const REQUEST_WAIT_MS = 15000;
+  const SIGN_IN_GAP_MS = 10 * 60 * 1000;
   const MAX_PARTIAL = 8;
 
   const flag = new URLSearchParams(location.search).get('firebase');
@@ -47,6 +48,7 @@ const Products = (() => {
   let session = null; // { owner, projectId, apiKey, idToken, refreshToken, expiresAt }
   let catalog = null; // { owner, syncedAt, packs: { p00: { hash, items } } }
   let ready = null;
+  let signedInAt = 0;
 
   function loadSaved() {
     ready = ready || (async () => {
@@ -56,6 +58,7 @@ const Products = (() => {
   }
   async function forget() {
     session = catalog = null;
+    signedInAt = 0;
     await Promise.all([save('session', null), save('catalog', null)]);
   }
 
@@ -70,16 +73,15 @@ const Products = (() => {
   }
 
   async function signIn() {
+    // Each sign-in creates a Firebase account, so do not repeat it on every lookup while something is misconfigured
+    if (Date.now() - signedInAt < SIGN_IN_GAP_MS) throw new Error('Firebase 暫時無法登入');
     const owner = Backend.deviceToken();
     const login = await Backend.post({ action: 'firebase' });
-    const r = await request(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${encodeURIComponent(login.apiKey)}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: login.token, returnSecureToken: true })
-    });
     session = {
       owner, projectId: login.projectId, apiKey: login.apiKey,
-      idToken: r.idToken, refreshToken: r.refreshToken, expiresAt: Date.now() + r.expiresIn * 1000
+      idToken: login.idToken, refreshToken: login.refreshToken, expiresAt: Date.now() + login.expiresIn * 1000
     };
+    signedInAt = Date.now();
     await save('session', session);
   }
 

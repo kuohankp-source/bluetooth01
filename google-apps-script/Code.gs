@@ -1,8 +1,8 @@
 /**
  * P15 價格貼紙快印 — 商品查詢與列印紀錄後端（Google Apps Script）
  *
- * 裝置驗證沿用「店面知識系統」的 devices 工作表：
- * 只有在知識系統登記過、token 有效且 active 為 TRUE 的店內裝置可以查詢。
+ * 可以使用的裝置有兩種：用一次性裝置碼啟用的（Devices.gs），以及在「店面知識系統」登記過、
+ * token 有效且 active 為 TRUE 的。
  *
  * 已經部署過、只是更新程式：貼上整個檔案並儲存，然後「部署 → 管理部署作業 → 編輯（鉛筆）→
  * 版本選『新版本』→ 部署」。不要按「新增部署作業」，網址會變。
@@ -58,6 +58,7 @@ function doPost(e) {
 
 function handle_(p) {
   try {
+    if (p.action === 'activate') return json_(activateDevice_(p.code, p.secret)); // Devices.gs
     const device = verifyDevice_(String(p.deviceToken || ''));
     if (!device) return json_({ ok: false, error: 'device_invalid' });
     switch (p.action) {
@@ -97,6 +98,14 @@ function verifyDevice_(token) {
   const cacheKey = 'dev_' + sha256Hex_(token);
   const hit = cache.get(cacheKey);
   if (hit) return hit === '-' ? null : JSON.parse(hit);
+
+  // 用一次性裝置碼啟用的裝置（Devices.gs）
+  const own = findLabelDevice_(sha256Hex_(token));
+  if (own) {
+    const device = { label: own.label, store: own.store };
+    cache.put(cacheKey, JSON.stringify(device), 60);
+    return device;
+  }
 
   const sh = SpreadsheetApp.openById(DEVICE_SPREADSHEET_ID).getSheetByName(DEVICE_SHEET);
   if (!sh) throw new Error('找不到裝置工作表：' + DEVICE_SHEET);
