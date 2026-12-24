@@ -27,7 +27,22 @@ const Stickers = (() => {
   }
 
   // Fixed small print on the first sticker: page, first 3 characters of name and colour
-  const first3 = v => Array.from(String(v || '')).slice(0, 3).join('');
+  const first3 = v => Array.from(dropBrackets(String(v || ''))).slice(0, 3).join('');
+
+  // "素色(大)" -> "素色", so 3 characters never end in a lone bracket. Handles ( ) and （ ）, nested or
+  // unclosed. If nothing is left, e.g. "(消光黑)", keeps the text and drops only the brackets.
+  function dropBrackets(v) {
+    if (!/[()（）]/.test(v)) return v;
+    let s = v;
+    let before;
+    do {
+      before = s;
+      s = s.replace(/[(（][^()（）]*[)）]/g, '');
+    } while (s !== before);
+    s = s.replace(/[(（].*$/s, '').replace(/[)）]/g, '').trim();
+    return s || v.replace(/[()（）]/g, '').trim();
+  }
+
   function smallText(it) {
     return [String(it.page || '').trim(), first3(it.name), first3(it.color)].filter(Boolean).join('   ');
   }
