@@ -39,8 +39,7 @@ const COLUMNS = {
   size: ['尺寸', 'size'],
   price: ['價格', '售價', '定價', '單價', 'price'],
   page: ['存貨本頁碼', '紙本存貨本頁碼', '頁碼'],
-  mark: ['標記', '內部標記'],
-  helmet: ['安全帽']
+  mark: ['標記', '內部標記']
 };
 
 function doGet(e) {
@@ -152,20 +151,9 @@ function readProducts_() {
     Object.keys(COLUMNS).forEach(function (k) {
       it[k] = cols[k] != null ? String(values[r][cols[k]]).trim() : '';
     });
-    if (!it.mark) it.mark = defaultMark_(it);
     if (it.sku) items.push(it);
   }
   return items;
-}
-
-/**
- * 「標記」欄空白時的預設標記。SF7 同型號分大小帽體，貼紙不能印型號，所以印「大」「小」。
- * 只套用在安全帽，鏡片等配件不標。其他帽款請在商品表的「標記」欄填寫。
- */
-function defaultMark_(it) {
-  if (it.helmet.toUpperCase() !== 'Y') return '';
-  const model = it.model.toUpperCase().replace(/[\s-]/g, '');
-  return { SF7A: '大', SF7B: '小' }[model] || '';
 }
 
 function lookup_(q) {
