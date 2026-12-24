@@ -10,6 +10,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.SparseArray;
 import android.view.Gravity;
 import android.view.View;
@@ -55,6 +56,7 @@ public class MainActivity extends Activity implements PrinterBridge.Host {
     private View problem;
     private PrinterBridge printer;
     private JavaScriptReplyProxy page;
+    private long lastCrash;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -178,7 +180,11 @@ public class MainActivity extends Activity implements PrinterBridge.Host {
             view.destroy();
             web = null;
             page = null;
-            openPage();
+            long now = SystemClock.elapsedRealtime();
+            boolean again = lastCrash != 0 && now - lastCrash < 60000;
+            lastCrash = now;
+            if (again) showProblem("畫面無法顯示。請到 Play 商店更新「Android System WebView」和「Chrome」，再按重試。");
+            else openPage();
             return true;
         }
     }
