@@ -476,5 +476,5 @@ const Reprice = (() => {
     load();
   }
 
-  return { init, open };
+  return { init, open, load };
 })();

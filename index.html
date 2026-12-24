@@ -1015,6 +1015,7 @@
         renderDbStatus();
         renderLogPending();
         Products.start();
+        Reprice.load();
         showToast(`已啟用：${info.store} ${info.label}`);
       } catch (err) {
         el.deviceError.textContent = err.code ? err.message : '連線失敗，請檢查網路後再試一次';
