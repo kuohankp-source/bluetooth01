@@ -54,17 +54,30 @@ function setupPriceList() {
   ScriptApp.newTrigger('onPriceListEdit').forSpreadsheet(ss).onEdit().create();
 }
 
-/** 有啟用中裝置的店 */
+/** 有啟用中裝置的店：用裝置碼啟用的（Devices.gs），加上店面知識系統登記的 */
 function activeStores_() {
-  const values = SpreadsheetApp.openById(DEVICE_SPREADSHEET_ID).getSheetByName(DEVICE_SHEET).getDataRange().getValues();
+  const names = [];
+  const add = function (name) { if (name && names.indexOf(name) < 0) names.push(name); };
+  if (typeof labelDevices_ === 'function') {
+    labelDevices_().forEach(function (d) { if (d.hash && !d.off) add(d.store); });
+  }
+  const sh = SpreadsheetApp.openById(DEVICE_SPREADSHEET_ID).getSheetByName(DEVICE_SHEET);
+  const values = sh ? sh.getDataRange().getValues() : [[]];
   const header = values[0].map(function (h) { return String(h).trim(); });
   const cStore = header.indexOf('store'), cActive = header.indexOf('active');
-  const names = [];
   values.slice(1).forEach(function (v) {
-    const name = cStore >= 0 ? text_(v[cStore]) : '';
-    if (name && isActive_(v[cActive]) && names.indexOf(name) < 0) names.push(name);
+    if (cStore >= 0 && isActive_(v[cActive])) add(text_(v[cStore]));
   });
   return names;
+}
+
+/** 補上還沒有欄位的店。讀不到裝置名單時照樣讓改價生效，只用現有的欄位。 */
+function addStoreColumns_(sh) {
+  try {
+    activeStores_().forEach(function (name) { storeColumn_(sh, name, true); });
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 // ---- 各店欄位 ----
@@ -260,6 +273,8 @@ function refreshList_(sh, edited) {
     .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   const applied = [];
   const failed = [];
+  // 設定之後才啟用裝置的店，也要看得到「未處理」
+  if (due.some(function (r) { return !r.error; })) addStoreColumns_(sh);
   due.forEach(function (r) {
     if (r.error) { failed.push(r); return; }
     applyRow_(sh, rows, r, products);
@@ -286,10 +301,10 @@ function withListLock_(fn) {
   }
 }
 
-/** 新價格寫進商品表後，立即同步到 Firebase。還沒裝 Firebase.gs 或還沒設定時略過。 */
+/** 新價格寫進商品表後，立即同步到 Firebase。「同步狀態」是 setupLabelApp 建立的，沒有就表示還沒啟用同步。 */
 function syncAfterApply_(applied) {
   if (!applied.length || typeof syncProducts_ !== 'function') return;
-  if (!PropertiesService.getUserProperties().getProperty('FIREBASE')) return;
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName('同步狀態')) return;
   try {
     syncProducts_(false);
   } catch (err) {

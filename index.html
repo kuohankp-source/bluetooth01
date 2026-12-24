@@ -214,9 +214,15 @@
             <div id="dbStatus" class="text-sm font-bold text-slate-800 truncate">尚未設定</div>
           </div>
         </div>
-        <div id="deviceWarning" class="hidden text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
-          這台裝置還沒在店面知識系統登記，無法查詢商品。請先到 <a href="../knowledge/" class="underline font-semibold">店面知識系統</a> 輸入裝置碼登記，再回到這個頁面。
-        </div>
+        <form id="deviceWarning" class="hidden flex flex-col gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3">
+          <label for="deviceCode" class="font-semibold">第一次使用，請輸入店長給的裝置碼</label>
+          <div class="flex gap-2">
+            <input id="deviceCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"
+              class="flex-1 min-w-0 bg-white border-2 border-amber-200 focus:border-blue-600 rounded-xl px-3 py-2.5 text-lg font-bold tracking-widest uppercase outline-none" />
+            <button id="deviceBtn" type="submit" class="px-4 rounded-xl bg-slate-900 text-white font-semibold disabled:opacity-50">啟用</button>
+          </div>
+          <div id="deviceError" class="hidden text-rose-600 font-semibold"></div>
+        </form>
       </section>
 
       <!-- SKU search -->
@@ -229,6 +235,7 @@
           </div>
           <button type="submit" class="px-4 py-3.5 rounded-xl bg-slate-900 text-white font-semibold text-sm active:scale-95 transition">查詢</button>
         </form>
+        <div id="offlineNote" class="hidden text-sm text-amber-700 font-semibold"></div>
         <div id="skuMatches" class="hidden flex flex-col gap-1.5"></div>
 
         <div id="itemCard" class="hidden flex flex-col gap-3">
@@ -316,6 +323,7 @@
   <script src="vendor/qrcode-generator-2.0.4.js"></script>
   <script src="stickers.js"></script>
   <script src="backend.js"></script>
+  <script src="products.js"></script>
   <script src="print-log.js"></script>
   <script src="reprice.js"></script>
   <script>
@@ -959,18 +967,54 @@
       if (tab === 'reprice') Reprice.open();
     }
 
-    function renderDbStatus() {
+    function formatSyncTime(iso) {
+      return new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
+    // found: the last Products.find() result, so the clerk can see where the shown price came from
+    function renderDbStatus(found) {
+      const offline = !!found && found.source === 'device';
+      el.offlineNote.classList.toggle('hidden', !offline);
+      if (offline) el.offlineNote.textContent = `目前連不上網路，這是 ${formatSyncTime(found.syncedAt)} 的資料，列印前請先核對價格。`;
       const hasToken = !!Backend.deviceToken();
       el.deviceWarning.classList.toggle('hidden', hasToken);
       if (!hasToken) {
-        el.dbStatus.textContent = '裝置未登記';
+        el.dbStatus.textContent = '裝置尚未啟用';
       } else {
         const label = Backend.deviceLabel();
-        el.dbStatus.textContent = 'Google 試算表' + (label ? `・${label}` : '');
+        const source = found && found.source !== 'sheet' ? `商品資料 ${formatSyncTime(found.syncedAt)}` : 'Google 試算表';
+        el.dbStatus.textContent = source + (label ? `・${label}` : '');
+      }
+    }
+
+    async function activateDevice(e) {
+      e.preventDefault();
+      const code = el.deviceCode.value.trim();
+      if (!code || el.deviceBtn.disabled) return;
+      el.deviceBtn.disabled = true;
+      el.deviceError.classList.add('hidden');
+      try {
+        const info = await Backend.activate(code);
+        el.deviceCode.value = '';
+        renderDbStatus();
+        renderLogPending();
+        Products.start();
+        showToast(`已啟用：${info.store} ${info.label}`);
+      } catch (err) {
+        el.deviceError.textContent = err.code ? err.message : '連線失敗，請檢查網路後再試一次';
+        el.deviceError.classList.remove('hidden');
+      } finally {
+        el.deviceBtn.disabled = false;
       }
     }
 
     function selectItem(it) {
+      if (it.hold) {
+        el.skuMatches.classList.remove('hidden');
+        el.skuMatches.innerHTML = '<div class="text-sm text-rose-600 font-semibold"></div>';
+        el.skuMatches.firstChild.textContent = `${it.sku} 資料待確認（${it.hold}），請通知店長修正後再列印`;
+        return;
+      }
       it.price = Stickers.normalizePrice(it.price);
       shelf.item = it;
       shelf.copies = 1;
@@ -989,7 +1033,7 @@
       if (!q || shelf.busy) return;
       if (!Backend.deviceToken()) {
         el.deviceWarning.classList.remove('hidden');
-        showToast('這台裝置還沒在店面知識系統登記');
+        showToast('請先輸入裝置碼');
         return;
       }
       let results;
@@ -999,10 +1043,13 @@
       el.skuMatches.classList.remove('hidden');
       el.skuMatches.innerHTML = '<div class="text-sm text-slate-500">查詢中…</div>';
       try {
-        results = (await Backend.get({ action: 'lookup', sku: q })).items || [];
+        const found = await Products.find(q);
+        results = found.items;
+        renderDbStatus(found);
       } catch (e) {
         el.skuMatches.innerHTML = '';
         el.skuMatches.classList.add('hidden');
+        renderDbStatus();
         if (e.code === 'device_invalid') el.deviceWarning.classList.remove('hidden');
         showToast('查詢失敗：' + (e.message || '請檢查網路'), 4000);
         return;
@@ -1033,7 +1080,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'text-left px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm active:scale-[0.99]';
-        b.textContent = `${it.sku}｜${it.name || ''} ${it.color || ''}`;
+        b.textContent = `${it.sku}｜${it.hold ? '資料待確認' : `${it.name || ''} ${it.color || ''}`}`;
         b.addEventListener('click', () => selectItem(it));
         el.skuMatches.appendChild(b);
       });
@@ -1095,7 +1142,7 @@
       el.logPending.classList.toggle('hidden', n === 0);
       el.logPending.textContent = Backend.deviceToken()
         ? `${n} 筆列印紀錄還沒上傳，連上網路後會自動補傳`
-        : `${n} 筆列印紀錄還沒上傳：這台裝置還沒在店面知識系統登記`;
+        : `${n} 筆列印紀錄還沒上傳：請先在「商品上架」輸入裝置碼`;
     }
 
     function initShelf() {
@@ -1105,9 +1152,13 @@
         tabReprice: document.getElementById('tabReprice'),
         repriceTab: document.getElementById('repriceTab'),
         dbStatus: document.getElementById('dbStatus'),
+        deviceCode: document.getElementById('deviceCode'),
+        deviceBtn: document.getElementById('deviceBtn'),
+        deviceError: document.getElementById('deviceError'),
         deviceWarning: document.getElementById('deviceWarning'),
         skuForm: document.getElementById('skuForm'),
         skuInput: document.getElementById('skuInput'),
+        offlineNote: document.getElementById('offlineNote'),
         skuMatches: document.getElementById('skuMatches'),
         itemCard: document.getElementById('itemCard'),
         fSku: document.getElementById('fSku'),
@@ -1162,8 +1213,10 @@
       el.nextBtn.addEventListener('click', printNext);
       el.reprintBtn.addEventListener('click', askReprint);
       // Another tab (e.g. 店面知識系統) may register or revoke the device meanwhile
-      window.addEventListener('storage', e => { if (e.key === Backend.TOKEN_KEY) { renderDbStatus(); renderLogPending(); } });
+      window.addEventListener('storage', e => { if (e.key === Backend.TOKEN_KEY || e.key === Backend.OWN_TOKEN_KEY) { renderDbStatus(); renderLogPending(); } });
       PrintLog.start(renderLogPending);
+      Products.start();
+      el.deviceWarning.addEventListener('submit', activateDevice);
 
       renderDbStatus();
       renderItem();

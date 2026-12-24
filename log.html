@@ -146,7 +146,7 @@
     rows = [];
     render();
     if (!Backend.deviceToken()) {
-      showMessage('這台裝置還沒在店面知識系統登記，請先用這個瀏覽器完成登記，再回到這一頁。');
+      showMessage('這台裝置尚未啟用。請先用這個瀏覽器開啟標籤機 App，在「商品上架」輸入裝置碼，再回到這一頁。');
       return;
     }
     showMessage('讀取中…');

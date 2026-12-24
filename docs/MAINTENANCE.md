@@ -16,7 +16,7 @@
 | 印表機 | 凝優／Marklife P15，藍牙名稱如 `P15_C77F_BLE` |
 | 執行環境 | Android 的 **Chrome**（網頁藍牙只有 Chrome 支援；iPhone 不支援） |
 | 商品資料 | Google 試算表「A01店面標籤列印」的「商品」工作表 |
-| 裝置驗證 | 沿用「店面知識系統」的裝置登記（`devices` 工作表） |
+| 裝置驗證 | 一次性裝置碼（「標籤裝置」工作表，見 [`FIREBASE.md`](FIREBASE.md)），也接受「店面知識系統」登記過的裝置（`devices` 工作表） |
 | 後端 | 綁在商品試算表上的 Google Apps Script 網頁應用程式：查商品（唯讀）、寫入與讀取「列印紀錄」 |
 
 ```
@@ -42,6 +42,7 @@
 | `index.html` | 店員用的 App（畫面、藍牙列印流程，免建置）。Tailwind、Lucide 圖示、Google 字型由 CDN 載入。 |
 | `stickers.js` | 三種貼紙的版面（標價、上架第一張、上架第二張 QR）。App 與列印紀錄頁共用。 |
 | `backend.js` | Apps Script 網址（`SHEET_API`）、裝置 token、呼叫後端。 |
+| `products.js` | 查商品：Firebase → 試算表 → 裝置裡存的資料。目前預設關閉 Firebase，見 [`FIREBASE.md`](FIREBASE.md)。 |
 | `print-log.js` | 列印紀錄的裝置暫存與補傳。 |
 | `reprice.js` | 「改價」分頁：勾選、整批列印、中斷後接著印、回報結果。 |
 | `log.html` | 列印紀錄查詢頁，給店長用。店員 App 沒有連結。 |
@@ -52,6 +53,10 @@
 | `icons/` | App 圖示（192、512、maskable 512、Apple 180）。 |
 | `google-apps-script/Code.gs` | 商品查詢後端，貼在商品試算表的 Apps Script 中部署。 |
 | `google-apps-script/PriceList.gs` | 「改價清單」後端。和 `Code.gs` 放在同一個 Apps Script 專案。 |
+| `google-apps-script/Firebase.gs` | 把商品同步到 Firebase、讓裝置可以讀取。和 `Code.gs` 放在同一個 Apps Script 專案。 |
+| `google-apps-script/Devices.gs` | 一次性裝置碼：發碼、啟用、停用、重設。 |
+| `google-apps-script/appsscript.json` | Apps Script 的授權範圍。新增 Google 服務時要一起改。 |
+| `firestore.rules` | 要加進 Firebase 專案的權限規則。 |
 | `README.md` | 早期的維護筆記與藍牙協議說明（與本手冊部分重複）。 |
 | `docs/` | 本維護手冊、開發過程紀錄。 |
 
@@ -135,19 +140,21 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 
 **第一次設定**
 
-1. 開啟「A01店面標籤列印」→ 擴充功能 → Apps Script。更新 `Code.gs`，另外新增檔案 `PriceList.gs` 並貼上，儲存。
+先完成 [`FIREBASE.md`](FIREBASE.md) 的設定（`Firebase.gs`、`Devices.gs`、`appsscript.json` 都已貼上，並按過「啟用同步與裝置碼」）。
+
+1. 開啟「A01店面標籤列印」→ 擴充功能 → Apps Script。更新 `Code.gs`，另外新增檔案 `PriceList.gs` 並貼上，儲存。其他檔案不用動。
 2. 上方函式選單選 `setupPriceList`，按「執行」，依畫面授權。完成後會多出「改價清單」工作表和兩個觸發器。
-3. 部署 → 管理部署作業 → 編輯 → 新版本 → 部署。**先做第 2 步再部署**，否則整個後端會因為少了授權而停擺。
-4. 若有使用 Firebase，第 2 步要用做「Firebase 設定」的同一個 Google 帳號，改價才會立即同步。
+3. 部署 → 管理部署作業 → 編輯 → 新版本 → 部署。先做第 2 步再部署。
+4. 第 2 步要用按「啟用同步與裝置碼」的同一個 Google 帳號，改價才會立即同步。兩個設定都可以重複執行，不會互相刪除觸發器。
 
 **規則**
 
 - 店長填 SKU、新價格、生效日，核對自動帶出的品名和原價後，勾選「確認」。沒有勾選的列不會生效。打勾後又改內容，會自動取消勾選。
-- 生效日當天清晨 4 點左右，新價格寫進「商品」，再呼叫 `syncProducts_(false)` 同步到 Firebase（有設定才會）。生效日填當天，打勾後立即生效。清晨觸發器沒跑到時，第一個打開 App 的裝置會補做。
+- 生效日當天清晨 4 點左右，新價格寫進「商品」，再呼叫 `syncProducts_(false)` 同步到 Firebase（有「同步狀態」工作表才會）。生效日填當天，打勾後立即生效。清晨觸發器沒跑到時，第一個打開 App 的裝置會補做。
 - 已生效的列會鎖住，改了會自動還原。填錯價格時，在下面另加一列同一個 SKU、生效日填當天。舊的那列若還沒處理會變成「已有新價」。
 - 生效時的內容記在「狀態」格的附註，請勿刪除附註。不需要的舊資料可以整列刪除。
 - 到了生效日卻無法套用（例如 SKU 已不在商品表），狀態會顯示「沒有套用」，並寄信給設定觸發器的人。
-- 各店欄位在「狀態」右邊，依 `devices` 工作表啟用中裝置的 `store` 建立。新增店別時再執行一次 `setupPriceList`；不需要的店可以整欄刪除。
+- 各店欄位在「狀態」右邊，店名來自「標籤裝置」已啟用的裝置，加上知識系統 `devices` 工作表啟用中的裝置。之後新增的店，會在下一次有改價生效時自動補上欄位。同一家店在兩邊的店名要完全相同（目前是 S、D、M），否則會變成兩欄。
 - 店別來自 `verifyDevice_()`。之後更換裝置登記方式時，只要它仍回傳 `{ label, store }`，改價清單不用改。
 - App 只有在清單有東西時才顯示「改價」分頁。處理完的商品保留 3 天（`PL_KEEP_DAYS`），可以再印或改回。
 - 只印第一張標價。列印紀錄的貼紙種類是「改價標價」。
@@ -231,6 +238,8 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 | `p15_print_log_queue_v1` | 尚未上傳的列印紀錄。清除瀏覽器資料會一併消失 |
 | `p15_reprice_job_v1` | 改價還沒印完的一批，重新開啟 App 可以接著印 |
 | `p15_reprice_marks_v1` | 尚未回報的改價處理結果 |
+| `p15_device_token`／`p15_device_info` | 用裝置碼啟用後的密鑰、店和裝置名稱。`p15_device_pending` 是啟用途中的暫存 |
+| `p15_firebase_v1` | 這台裝置是否使用 Firebase（`?firebase=1`／`0`）。商品資料和 Firebase 登入存在 IndexedDB `p15_products` |
 | `sanada_device_token`／`sanada_device_info` | 由店面知識系統寫入，本 App 只讀 |
 
 舊版留下的 `p15_shelf_db_v1`、`p15_shelf_log_v1`、`p15_sheet_conn_v1`、`p15_shelf_fields_v1` 會在啟動時自動清除。
@@ -243,8 +252,8 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 | 搜尋不到印表機 | 印表機沒開、被另一台裝置連著、Android 舊版未開定位。`requestDevice` 只篩選名稱以 `P15` 開頭的裝置。 |
 | 字倒過來 | 設定「旋轉 180°」。 |
 | 印太淡 | 濃度選 3；細字在舊感熱紙上較淡，可調高 `drawShelf()` 的字重。 |
-| 「裝置未登記」 | 該裝置的 localStorage 沒有 `sanada_device_token`，先到知識系統登記。 |
-| 查詢回「這台裝置的登記無效或已停用」 | `devices` 中該 token 被停用或清除；重新登記。 |
+| 「裝置尚未啟用」 | 在「商品上架」輸入裝置碼。 |
+| 查詢回「這台裝置已停用或重設」 | 在「標籤裝置」取消停用，或重設後輸入新碼。 |
 | 查詢失敗、回傳錯誤訊息 | 多半是 Apps Script：存取權沒選「所有人」、沒授權讀取知識系統試算表、工作表名稱不是「商品」、或第一列沒有 SKU 欄。可在瀏覽器直接開 `…/exec?action=ping&deviceToken=x`，應回傳 `device_invalid` 表示部署正常。 |
 | 一直顯示「筆列印紀錄還沒上傳」 | 沒有網路、裝置未登記，或 `Code.gs` 還是舊版。貼上新版並重新部署後會自動補傳。 |
 | 查得到但少欄位 | 試算表裡跑的是舊版 `Code.gs`；貼上新版並用「管理部署作業 → 新版本」重新部署。 |
