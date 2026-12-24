@@ -42,6 +42,8 @@
 | `index.html` | 整個 App（HTML + CSS + JavaScript 單一檔案，免建置）。Tailwind、Lucide 圖示、Google 字型由 CDN 載入。 |
 | `manifest.webmanifest` | 可安裝 App 的設定：名稱、圖示、獨立視窗、scope `/bluetooth01/`。 |
 | `sw.js` | Service worker：離線快取 App 本身與 CDN 資源；不快取商品查詢。 |
+| `qr-test.html` | QR 貼紙測試頁（第二張貼紙）：手動輸入 SKU 與型號，列印 8 mm／10.5 mm 兩種 QR，並可用鏡頭試掃。與 `index.html` 不共用程式碼，店員畫面沒有連結。測試結束後可整頁移除。 |
+| `vendor/` | 測試頁用的 QR 產生（qrcode-generator，MIT）與備援掃描程式（jsQR，Apache-2.0）。 |
 | `icons/` | App 圖示（192、512、maskable 512、Apple 180）。 |
 | `google-apps-script/Code.gs` | 商品查詢後端，貼在商品試算表的 Apps Script 中部署。 |
 | `README.md` | 早期的維護筆記與藍牙協議說明（與本手冊部分重複）。 |
@@ -50,7 +52,7 @@
 ## 3. 發布與更新流程
 
 1. 修改 `index.html`（或其他檔案）。
-2. **把 `sw.js` 第 3 行的 `CACHE_VERSION` 加 1**（例如 `p15-v1` → `p15-v2`）。沒改的話，已安裝的裝置可能繼續顯示舊版。
+2. **把 `sw.js` 第 3 行的 `CACHE_VERSION` 加 1**（例如 `p15-v2` → `p15-v3`）。沒改的話，已安裝的裝置可能繼續顯示舊版。
 3. Commit 並 push 到 `claude/project-thread-j22l4g`。GitHub Pages 約 1～2 分鐘後更新。
 4. 裝置連網時重新開啟 App（或在 Chrome 重新整理）即可拿到新版。
 
