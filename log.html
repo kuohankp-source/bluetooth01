@@ -225,6 +225,7 @@
     const facts = [['時間', shortTime(r.at)], ['店／裝置', place(r)]];
     if (r.tag) facts.push(['標價貼紙', `${r.tag} 張`]);
     if (r.qr) facts.push(['QR 貼紙', `${r.qr} 張`]);
+    if (r.mark) facts.push(['標記', r.mark]);
     if (r.reprint) facts.push(['重印', '是']);
     if (r.note) facts.push(['標籤機狀況', r.note]);
     if (r.late) facts.push(['斷網後補傳', shortTime(r.received)]);

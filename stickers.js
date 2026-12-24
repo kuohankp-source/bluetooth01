@@ -87,6 +87,30 @@ const Stickers = (() => {
   const qrSku = sku => String(sku || '').trim().toUpperCase();
   const canQr = sku => /^[0-9A-Z-]{1,10}$/.test(qrSku(sku));
 
+  // A mark made only of 1 to 3 ■ / □, e.g. "■■□" -> [true, true, false]. Any other text -> null
+  function markBlocks(mark) {
+    const s = String(mark || '').replace(/[\s\uFE0E\uFE0F]/g, '');
+    return /^[■□]{1,3}$/.test(s) ? Array.from(s, c => c === '■') : null;
+  }
+
+  // Drawn as shapes, not as font characters, so every device prints the same size. The thick frame
+  // and large hole keep an empty block readable after the thermal print smears.
+  const BLOCK = 26;
+  const BLOCK_GAP = 8;
+  const BLOCK_FRAME = 4;
+  function drawBlocks(ctx, blocks, cx, top) {
+    let x = Math.round(cx - (blocks.length * (BLOCK + BLOCK_GAP) - BLOCK_GAP) / 2);
+    blocks.forEach(filled => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(x, top, BLOCK, BLOCK);
+      if (!filled) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + BLOCK_FRAME, top + BLOCK_FRAME, BLOCK - 2 * BLOCK_FRAME, BLOCK - 2 * BLOCK_FRAME);
+      }
+      x += BLOCK + BLOCK_GAP;
+    });
+  }
+
   // Second shelf sticker: QR (SKU only), big SKU, optional internal mark. Never print the model here:
   // customers would look the helmet up online.
   function drawQr(canvas, sku, mark, { flip = false } = {}) {
@@ -109,7 +133,10 @@ const Stickers = (() => {
       const cx = left + textW / 2;
       fitFont(ctx, text, textW, 48, 14, 600, TEXT_FONT);
       ctx.fillText(text, cx, mark ? 34 : H / 2 + 2, textW);
-      if (mark) {
+      const blocks = markBlocks(mark);
+      if (blocks) {
+        drawBlocks(ctx, blocks, cx, 60);
+      } else if (mark) {
         fitFont(ctx, mark, textW, 32, 14, 600, TEXT_FONT);
         ctx.fillText(mark, cx, 74, textW);
       }
