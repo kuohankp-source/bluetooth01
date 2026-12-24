@@ -14,6 +14,8 @@ const PL_COL = { sku: 1, price: 2, date: 3, ok: 4, name: 5, status: 8, store: 9 
 const PL_ROWS = 300;       // 先畫好勾選格的列數；超過時，填到哪一列就補到哪一列
 const PL_APPLY_HOUR = 4;   // 每天清晨幾點套用新價格（要早於 Firebase 每日同步的 5 點）
 const PL_KEEP_DAYS = 3;    // 處理完的商品在 App 多留幾天，讓店員可以再印或改回
+// 不是店面的「店」（V 是店長和老闆的手機）：可以看清單和試印，但不列欄位、不記錄處理結果。要列出來就從這裡刪掉
+const PL_SKIP_STORES = ['V'];
 const PL_LIVE = '已生效';
 const PL_TODO = '未處理';
 const PL_NONE = '架上沒有';
@@ -57,7 +59,7 @@ function setupPriceList() {
 /** 有啟用中裝置的店：用裝置碼啟用的（Devices.gs），加上店面知識系統登記的 */
 function activeStores_() {
   const names = [];
-  const add = function (name) { if (name && names.indexOf(name) < 0) names.push(name); };
+  const add = function (name) { if (name && PL_SKIP_STORES.indexOf(name) < 0 && names.indexOf(name) < 0) names.push(name); };
   if (typeof labelDevices_ === 'function') {
     labelDevices_().forEach(function (d) { if (d.hash && !d.off) add(d.store); });
   }
@@ -394,6 +396,7 @@ function priceListFor_(device) {
 function markPriceList_(device, marks) {
   const store = text_(device.store);
   if (!store) throw new Error('這台裝置沒有設定店別');
+  if (PL_SKIP_STORES.indexOf(store) >= 0) return { ok: true };
   const list = (Array.isArray(marks) ? marks : []).slice(0, 200).filter(function (m) { return m && m.key; });
   if (!list.length) return { ok: true };
   return withListLock_(function () {
