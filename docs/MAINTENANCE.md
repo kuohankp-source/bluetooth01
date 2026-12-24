@@ -45,7 +45,9 @@
 | `products.js` | 查商品：Firebase → 試算表 → 裝置裡存的資料。見 [`FIREBASE.md`](FIREBASE.md)。 |
 | `scanner.js` | 鏡頭掃 QR：優先用 Chrome 內建功能，沒有時改用 `vendor/jsQR`。只讀白框內的畫面，讀到的文字交給 `index.html` 處理。 |
 | `print-log.js` | 列印紀錄的裝置暫存與補傳。 |
-| `reprice.js` | 「改價」分頁：勾選、整批列印、中斷後接著印、回報結果。 |
+| `batch.js` | 整批列印：進度、中斷後接著印、寫列印紀錄。`reprice.js` 和 `sku-list.js` 共用。 |
+| `reprice.js` | 「改價」分頁：勾選、回報結果。 |
+| `sku-list.js` | 「商品上架」的「貼上 SKU 清單」：讀清單、核對商品、勾選。 |
 | `log.html` | 列印紀錄查詢頁，給店長用。店員 App 沒有連結。 |
 | `manifest.webmanifest` | 可安裝 App 的設定：名稱、圖示、獨立視窗、scope `/bluetooth01/`。 |
 | `sw.js` | Service worker：離線快取 App 本身與 CDN 資源；不快取商品查詢。 |
@@ -161,6 +163,18 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 - App 只有在清單有東西時才顯示「改價」分頁。處理完的商品保留 3 天（`PL_KEEP_DAYS`），可以再印或改回。
 - 只印第一張標價。列印紀錄的貼紙種類是「改價標價」。
 
+### 貼上 SKU 清單（`sku-list.js`）
+
+「商品上架」→「貼上 SKU 清單」。貼上多個 SKU，核對後一次印完標價、QR 或兩張。只有 App 端，Apps Script 不用改。
+
+- 一行一頂，格式是「SKU 品名 顏色」，也接受只有 SKU，用空格、逗號、頓號或換行分開。大小寫、全形、重複都可以。含「看不清」的行會略過。
+- 認得的 SKU 格式寫在 `SKU`（`E059`、`HS59`、`AB123`、`E059A`）。**以後出現新格式的 SKU 要加在這裡。**
+- 有附品名或顏色時會和商品資料比對，每個詞至少要有一半的字相同，否則提醒並且不預先勾選。
+- 找不到的 SKU 可以改正。像 `B0S8` 這種容易看錯的字，會提示可能的 SKU（`guessFor()`）。
+- 這台裝置 60 天內印過的 SKU 會提醒並且不預先勾選。
+- 清單留在裝置上，直到按「清掉清單」。印之前若資料超過 10 分鐘，會重新查一次；價格有變時先停下來讓店員核對。
+- 列印紀錄和「印一頂」相同：一頂一筆，種類是「標價＋QR」「只有標價」「只有 QR」。
+
 ## 6. 貼紙版面
 
 三種版面都在 `stickers.js`。
@@ -240,6 +254,9 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 | `p15_print_log_queue_v1` | 尚未上傳的列印紀錄。清除瀏覽器資料會一併消失 |
 | `p15_reprice_job_v1` | 改價還沒印完的一批，重新開啟 App 可以接著印 |
 | `p15_reprice_marks_v1` | 尚未回報的改價處理結果 |
+| `p15_sku_list_v1` | 貼上的 SKU 清單，清掉前都會留著 |
+| `p15_sku_list_job_v1` | 清單還沒印完的一批 |
+| `p15_sku_printed_v1` | 這台裝置 60 天內印過的 SKU 和時間 |
 | `p15_device_token`／`p15_device_info` | 用裝置碼啟用後的密鑰、店和裝置名稱。`p15_device_pending` 是啟用途中的暫存 |
 | `p15_firebase_v1` | 這台裝置是否使用 Firebase（`?firebase=1`／`0`）。商品資料和 Firebase 登入存在 IndexedDB `p15_products` |
 | `sanada_device_token`／`sanada_device_info` | 由店面知識系統寫入，本 App 只讀 |

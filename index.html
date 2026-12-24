@@ -205,6 +205,7 @@
 
     <!-- ===================== Shelf (上架) Tab ===================== -->
     <div id="tabShelf" class="hidden flex flex-col gap-3.5">
+      <div id="shelfOne" class="flex flex-col gap-3.5">
 
       <!-- Connection status -->
       <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 px-4 py-3 flex flex-col gap-2">
@@ -253,7 +254,17 @@
         </div>
       </section>
 
-      <div id="shelfEmpty" class="py-16 text-center text-sm text-slate-500">輸入 SKU 或掃碼，兩張貼紙會一起出現</div>
+      <div id="shelfEmpty" class="flex flex-col gap-3.5">
+        <!-- Pasted SKU list, see sku-list.js -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
+          <div>
+            <h2 class="text-base font-bold">一次印很多頂</h2>
+            <div id="listOpenHint" class="text-sm text-slate-600"></div>
+          </div>
+          <button id="listOpenBtn" type="button" class="w-full py-3 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition"></button>
+        </section>
+        <div class="py-8 text-center text-sm text-slate-500">輸入 SKU 或掃碼，兩張貼紙會一起出現</div>
+      </div>
 
       <!-- Both shelf stickers: preview and print -->
       <section id="shelfPrintCard" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
@@ -281,6 +292,43 @@
           <i data-lucide="printer" class="w-5 h-5"></i><span id="shelfPrintLabel">列印 2 張貼紙</span>
         </button>
       </section>
+      </div>
+
+      <!-- ---- Pasted SKU list, see sku-list.js ---- -->
+      <section id="listPaste" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <label for="listText" class="text-lg font-bold">貼上 SKU 清單</label>
+          <button id="listPasteBack" type="button" class="h-11 px-2 text-sm font-bold text-slate-700">返回</button>
+        </div>
+        <textarea id="listText" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="長按這裡，選「貼上」"
+          class="w-full h-80 p-3 border-2 border-slate-300 focus:border-blue-600 rounded-xl text-base leading-relaxed resize-none outline-none"></textarea>
+        <div id="listFound" role="status" class="text-sm font-bold text-slate-700"></div>
+        <button id="listLookBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm disabled:opacity-50 active:scale-[0.99] transition"></button>
+      </section>
+
+      <div id="listView" class="hidden flex flex-col">
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+          <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+            <h2 id="listTitle" class="text-lg font-bold leading-tight"></h2>
+            <div class="flex items-center gap-1">
+              <button id="listBack" type="button" class="h-11 px-2.5 text-sm font-bold text-slate-700">返回</button>
+              <button id="listMoreBtn" type="button" class="h-11 px-3 rounded-xl bg-white border border-slate-300 text-sm font-bold">再貼一批</button>
+            </div>
+          </div>
+          <div id="listBad" class="hidden px-4 py-3 bg-amber-50 border-t border-amber-200 flex flex-col gap-2.5"></div>
+          <div id="listAll" class="hidden px-4 py-2.5 border-t border-slate-200 flex items-center gap-2">
+            <span class="shrink-0 text-sm font-bold">全部改成</span>
+            <button id="listAllBoth" type="button" class="flex-1 h-11 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap active:scale-[0.99] transition">兩張都印</button>
+            <button id="listAllTag" type="button" class="flex-1 h-11 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap active:scale-[0.99] transition">只印標價</button>
+            <button id="listAllQr" type="button" class="flex-1 h-11 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap active:scale-[0.99] transition">只印 QR</button>
+          </div>
+          <div id="listRows"></div>
+        </section>
+        <div class="sticky bottom-0 -mx-3 -mb-6 mt-3.5 p-3 bg-slate-100 border-t border-slate-200">
+          <button id="listPrintBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm disabled:opacity-50 active:scale-[0.99] transition"></button>
+          <button id="listClearBtn" type="button" class="w-full py-3 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition"></button>
+        </div>
+      </div>
     </div>
 
     <!-- ===================== Reprice (改價) Tab, see reprice.js ===================== -->
@@ -293,9 +341,9 @@
     </div>
   </div>
 
-  <!-- Batch printing of repriced items: progress, where it stopped, result -->
-  <div id="repriceSheet" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex flex-col justify-end items-center">
-    <div id="repriceSheetBody" role="dialog" aria-modal="true" aria-labelledby="repriceSheetTitle" class="w-full max-w-md max-h-full overflow-y-auto bg-white rounded-t-3xl p-5 pb-7 flex flex-col gap-4"></div>
+  <!-- Batch printing (batch.js): progress, where it stopped, result -->
+  <div id="batchSheet" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex flex-col justify-end items-center">
+    <div id="batchSheetBody" role="dialog" aria-modal="true" aria-labelledby="batchSheetTitle" class="w-full max-w-md max-h-full overflow-y-auto bg-white rounded-t-3xl p-5 pb-7 flex flex-col gap-4"></div>
   </div>
 
   <!-- Shown after every print: what was sent, and a reprint button -->
@@ -339,7 +387,9 @@
   <script src="products.js"></script>
   <script src="scanner.js"></script>
   <script src="print-log.js"></script>
+  <script src="batch.js"></script>
   <script src="reprice.js"></script>
+  <script src="sku-list.js"></script>
   <script>
     // P15 BLE GATT UUIDs (Marklife / L11 Protocol)
     const PRIMARY_SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
@@ -732,6 +782,7 @@
           reprint: !!job.reprint, note: result.problem
         });
         if (job.kind === 'price') pushHistory(job.price);
+        if (job.item) SkuList.notePrinted(job.item.sku);
       }
       lastJob = { ...job, bitmaps };
       showDone(job, sent.length, order.length, result.problem, stored);
@@ -977,7 +1028,7 @@
         btn.classList.toggle('text-slate-600', !active);
       });
       try { localStorage.setItem(TAB_KEY, tab); } catch (e) {}
-      if (tab === 'shelf') { renderDbStatus(); renderShelfPreview(); }
+      if (tab === 'shelf') { renderDbStatus(); renderShelfPreview(); SkuList.open(); }
       if (tab === 'reprice') Reprice.open();
     }
 
@@ -1045,15 +1096,18 @@
       el.shelfPrintCard.scrollIntoView({ block: 'end' });
     }
 
+    function isActivated() {
+      if (Backend.deviceToken()) return true;
+      el.deviceWarning.classList.remove('hidden');
+      showToast('請先輸入裝置碼');
+      return false;
+    }
+
     // A scanned code is always a whole SKU, so exactOnly leaves out partial matches
     async function searchSku({ exactOnly = false } = {}) {
       const q = el.skuInput.value.trim();
       if (!q) return;
-      if (!Backend.deviceToken()) {
-        el.deviceWarning.classList.remove('hidden');
-        showToast('請先輸入裝置碼');
-        return;
-      }
+      if (!isActivated()) return;
       let results;
       shelf.item = null;
       renderItem();
@@ -1294,7 +1348,8 @@
       if (wasOpen && !visible) switchTab('price');
     }
 
-    async function printRepriceSticker(canvas) {
+    // One sticker of a batch (batch.js)
+    async function printBatchSticker(canvas) {
       const result = await printBitmaps([encodeBitmapForP15(canvas)]);
       // Lost while waiting for the printer to answer: whether this sticker came out is unknown
       if (!state.txChar) return { sent: result ? result.sent : 0, problem: '標籤機斷線了' };
@@ -1339,11 +1394,13 @@
       updateCopiesUI();
       renderHistory();
       initShelf();
-      Reprice.init({
-        setTab: setRepriceTab, toast: showToast, connect: connectPrinter, print: printRepriceSticker,
+      const batchApp = {
+        toast: showToast, connect: connectPrinter, print: printBatchSticker,
         isConnected: () => !!state.txChar,
         stickerOptions: () => ({ flip: state.flip180, comma: state.useComma })
-      });
+      };
+      Reprice.init({ ...batchApp, setTab: setRepriceTab });
+      SkuList.init({ ...batchApp, isActivated, onFound: renderDbStatus });
       switchTab(loadTab());
       // Redraw once the web font has loaded so the preview and printed label use the same glyphs
       Stickers.fontsReady().then(() => { renderLabelPreview(); renderShelfPreview(); });
