@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 標籤機 App：只有登記過、沒有停用的店內裝置可以讀商品。寫入只由試算表的同步程式進行。
+    // 加到現有專案時，只複製這一段，不要覆蓋原本的規則。
+    function isLabelDevice() {
+      return request.auth != null
+        && request.auth.token.get('labelApp', false) == true
+        && get(/databases/$(database)/documents/label_devices/$(request.auth.uid)).data.active == true;
+    }
+    match /label_catalog/{doc} {
+      allow get: if isLabelDevice();
+    }
+    // /label_devices 沒有規則，所以任何 App 都不能讀寫。
+  }
+}

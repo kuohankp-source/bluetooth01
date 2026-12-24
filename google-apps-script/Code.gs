@@ -65,6 +65,8 @@ function handle_(p) {
         return json_({ ok: true, device: device, count: readProducts_().length });
       case 'lookup':
         return json_({ ok: true, items: lookup_(String(p.sku || '')) });
+      case 'firebase': // Firebase.gs
+        return json_(firebaseLogin_(String(p.deviceToken), device));
       case 'log':
         return json_({ ok: true, saved: appendLog_(device, p.records) });
       case 'logs':

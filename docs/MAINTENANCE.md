@@ -42,6 +42,7 @@
 | `index.html` | 店員用的 App（畫面、藍牙列印流程，免建置）。Tailwind、Lucide 圖示、Google 字型由 CDN 載入。 |
 | `stickers.js` | 三種貼紙的版面（標價、上架第一張、上架第二張 QR）。App 與列印紀錄頁共用。 |
 | `backend.js` | Apps Script 網址（`SHEET_API`）、裝置 token、呼叫後端。 |
+| `products.js` | 查商品：Firebase → 試算表 → 裝置裡存的資料。目前預設關閉 Firebase，見 [`FIREBASE.md`](FIREBASE.md)。 |
 | `print-log.js` | 列印紀錄的裝置暫存與補傳。 |
 | `log.html` | 列印紀錄查詢頁，給店長用。店員 App 沒有連結。 |
 | `manifest.webmanifest` | 可安裝 App 的設定：名稱、圖示、獨立視窗、scope `/bluetooth01/`。 |
@@ -50,6 +51,8 @@
 | `vendor/` | QR 產生（qrcode-generator，MIT；App 也使用，不可移除）與測試頁的備援掃描程式（jsQR，Apache-2.0）。 |
 | `icons/` | App 圖示（192、512、maskable 512、Apple 180）。 |
 | `google-apps-script/Code.gs` | 商品查詢後端，貼在商品試算表的 Apps Script 中部署。 |
+| `google-apps-script/Firebase.gs` | 把商品同步到 Firebase、發給裝置讀取資格。和 `Code.gs` 放在同一個 Apps Script 專案。 |
+| `firestore.rules` | 要加進 Firebase 專案的權限規則。 |
 | `README.md` | 早期的維護筆記與藍牙協議說明（與本手冊部分重複）。 |
 | `docs/` | 本維護手冊、開發過程紀錄。 |
 
@@ -204,6 +207,7 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 | `p15_price_app_v1` | 標價列印最近 8 筆金額、旋轉、濃度、字體大小（千分位不保存） |
 | `p15_active_tab_v1` | 上次停留的分頁 |
 | `p15_print_log_queue_v1` | 尚未上傳的列印紀錄。清除瀏覽器資料會一併消失 |
+| `p15_firebase_v1` | 這台裝置是否使用 Firebase（`?firebase=1`／`0`）。商品資料和 Firebase 登入存在 IndexedDB `p15_products` |
 | `sanada_device_token`／`sanada_device_info` | 由店面知識系統寫入，本 App 只讀 |
 
 舊版留下的 `p15_shelf_db_v1`、`p15_shelf_log_v1`、`p15_sheet_conn_v1`、`p15_shelf_fields_v1` 會在啟動時自動清除。
