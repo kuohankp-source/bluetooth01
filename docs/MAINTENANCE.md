@@ -45,6 +45,7 @@
 | `products.js` | 查商品：Firebase → 試算表 → 裝置裡存的資料。見 [`FIREBASE.md`](FIREBASE.md)。 |
 | `scanner.js` | 鏡頭掃 QR：優先用 Chrome 內建功能，沒有時改用 `vendor/jsQR`。只讀白框內的畫面，讀到的文字交給 `index.html` 處理。 |
 | `print-log.js` | 列印紀錄的裝置暫存與補傳。 |
+| `reprice.js` | 「改價」分頁：勾選、整批列印、中斷後接著印、回報結果。 |
 | `log.html` | 列印紀錄查詢頁，給店長用。店員 App 沒有連結。 |
 | `manifest.webmanifest` | 可安裝 App 的設定：名稱、圖示、獨立視窗、scope `/bluetooth01/`。 |
 | `sw.js` | Service worker：離線快取 App 本身與 CDN 資源；不快取商品查詢。 |
@@ -52,6 +53,7 @@
 | `vendor/` | QR 產生（qrcode-generator，MIT；App 也使用，不可移除）與備援掃描程式（jsQR，Apache-2.0；App 也使用，不可移除）。 |
 | `icons/` | App 圖示（192、512、maskable 512、Apple 180）。 |
 | `google-apps-script/Code.gs` | 商品查詢後端，貼在商品試算表的 Apps Script 中部署。 |
+| `google-apps-script/PriceList.gs` | 「改價清單」後端。和 `Code.gs` 放在同一個 Apps Script 專案。 |
 | `google-apps-script/Firebase.gs` | 把商品同步到 Firebase、讓裝置可以讀取。和 `Code.gs` 放在同一個 Apps Script 專案。 |
 | `google-apps-script/Devices.gs` | 一次性裝置碼：發碼、啟用、停用、重設。 |
 | `google-apps-script/appsscript.json` | Apps Script 的授權範圍。新增 Google 服務時要一起改。 |
@@ -119,6 +121,8 @@ https://script.google.com/macros/s/AKfycbwPYSiRAY8FqdiqiB-Ce7CtkEa_7ux-Yfn6Zt4Oh
 | `GET …/exec?action=lookup&sku=E059&deviceToken=…` | `{ ok: true, items: [{sku, brand, model, name, color, size, price, page, mark}] }` |
 | `POST …/exec`，內容 `{action:"log", deviceToken, records:[…]}` | `{ ok: true, saved: [紀錄編號] }` |
 | `GET …/exec?action=logs&days=7&deviceToken=…`（`days=0` 為全部） | `{ ok: true, rows: […], prices: {SKU: 現價}, truncated }` |
+| `POST …/exec`，內容 `{action:"prices", deviceToken}`（GET 也可以） | `{ ok: true, store, items: [{key, sku, name, color, model, page, mark, old, price, date, live, state, printed}] }` |
+| `POST …/exec`，內容 `{action:"pricemark", deviceToken, marks:[{key, state, printed, ago}]}` | `{ ok: true }` |
 | token 無效或停用 | `{ ok: false, error: "device_invalid" }` |
 
 Apps Script 部署設定：執行身分「我」、存取權「所有人」。授權時需允許讀取兩份試算表。
@@ -132,6 +136,30 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 - 列印時間用「幾毫秒前印的」由伺服器回推，不受裝置時鐘不準影響。
 - 紀錄代表已送到標籤機，不保證印得清楚。標籤機回報缺紙、上蓋未關或過熱時會停止該次列印，並寫在「備註」。
 - 查詢頁：`https://kuohankp-source.github.io/bluetooth01/log.html`，需使用已登記的裝置與瀏覽器。最多往回讀 5000 列（`LOG_READ_LIMIT`），更早的請直接看試算表。
+
+### 改價清單
+
+**第一次設定**
+
+先完成 [`FIREBASE.md`](FIREBASE.md) 的設定（`Firebase.gs`、`Devices.gs`、`appsscript.json` 都已貼上，並按過「啟用同步與裝置碼」）。
+
+1. 開啟「A01店面標籤列印」→ 擴充功能 → Apps Script。更新 `Code.gs`，另外新增檔案 `PriceList.gs` 並貼上，儲存。其他檔案不用動。
+2. 上方函式選單選 `setupPriceList`，按「執行」，依畫面授權。完成後會多出「改價清單」工作表和兩個觸發器。
+3. 部署 → 管理部署作業 → 編輯 → 新版本 → 部署。先做第 2 步再部署。
+4. 第 2 步要用按「啟用同步與裝置碼」的同一個 Google 帳號，改價才會立即同步。兩個設定都可以重複執行，不會互相刪除觸發器。
+
+**規則**
+
+- 店長填 SKU、新價格、生效日，核對自動帶出的品名和原價後，勾選「確認」。沒有勾選的列不會生效。打勾後又改內容，會自動取消勾選。
+- 生效日當天清晨 4 點左右，新價格寫進「商品」，再呼叫 `syncProducts_(false)` 同步到 Firebase（有「同步狀態」工作表才會）。生效日填當天，打勾後立即生效。清晨觸發器沒跑到時，第一個打開 App 的裝置會補做。
+- 已生效的列會鎖住，改了會自動還原。填錯價格時，在下面另加一列同一個 SKU、生效日填當天。舊的那列若還沒處理會變成「已有新價」。
+- 生效時的內容記在「狀態」格的附註，請勿刪除附註。不需要的舊資料可以整列刪除。
+- 到了生效日卻無法套用（例如 SKU 已不在商品表），狀態會顯示「沒有套用」，並寄信給設定觸發器的人。
+- 各店欄位在「狀態」右邊，店名來自「標籤裝置」已啟用的裝置，加上知識系統 `devices` 工作表啟用中的裝置。之後新增的店，會在下一次有改價生效時自動補上欄位。同一家店在兩邊的店名要完全相同（目前是 S、D、M），否則會變成兩欄。
+- V 是店長和老闆的手機，也有自己的欄位。不想列出某家店時，填進 `PL_SKIP_STORES`（例如 `['V']`），再部署新版本，並刪掉那一欄。那家店仍可查詢和試印，但不記錄處理結果。
+- 店別來自 `verifyDevice_()`。之後更換裝置登記方式時，只要它仍回傳 `{ label, store }`，改價清單不用改。
+- App 只有在清單有東西時才顯示「改價」分頁。處理完的商品保留 3 天（`PL_KEEP_DAYS`），可以再印或改回。
+- 只印第一張標價。列印紀錄的貼紙種類是「改價標價」。
 
 ## 6. 貼紙版面
 
@@ -210,6 +238,8 @@ Apps Script 部署設定：執行身分「我」、存取權「所有人」。�
 | `p15_price_app_v1` | 標價列印最近 8 筆金額、旋轉、濃度、字體大小（千分位不保存） |
 | `p15_active_tab_v1` | 上次停留的分頁 |
 | `p15_print_log_queue_v1` | 尚未上傳的列印紀錄。清除瀏覽器資料會一併消失 |
+| `p15_reprice_job_v1` | 改價還沒印完的一批，重新開啟 App 可以接著印 |
+| `p15_reprice_marks_v1` | 尚未回報的改價處理結果 |
 | `p15_device_token`／`p15_device_info` | 用裝置碼啟用後的密鑰、店和裝置名稱。`p15_device_pending` 是啟用途中的暫存 |
 | `p15_firebase_v1` | 這台裝置是否使用 Firebase（`?firebase=1`／`0`）。商品資料和 Firebase 登入存在 IndexedDB `p15_products` |
 | `sanada_device_token`／`sanada_device_info` | 由店面知識系統寫入，本 App 只讀 |

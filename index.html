@@ -71,12 +71,15 @@
     <div id="logPending" class="hidden bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 text-xs font-semibold text-amber-900"></div>
 
     <!-- Tab Bar -->
-    <nav class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-1 grid grid-cols-2 gap-1">
+    <nav id="tabBar" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-1 grid grid-cols-2 gap-1">
       <button type="button" data-tab="price" class="tab-btn py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5">
         <i data-lucide="tag" class="w-4 h-4"></i><span>標價列印</span>
       </button>
       <button type="button" data-tab="shelf" class="tab-btn py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5">
         <i data-lucide="package-search" class="w-4 h-4"></i><span>商品上架</span>
+      </button>
+      <button type="button" id="repriceTab" data-tab="reprice" class="tab-btn hidden py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5">
+        <span>改價</span><span id="repriceCount" class="min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-600 text-white text-xs leading-[22px] text-center"></span>
       </button>
     </nav>
 
@@ -279,6 +282,20 @@
         </button>
       </section>
     </div>
+
+    <!-- ===================== Reprice (改價) Tab, see reprice.js ===================== -->
+    <div id="tabReprice" class="hidden flex flex-col gap-3.5">
+      <div id="repriceCards" class="flex flex-col gap-3.5"></div>
+      <div id="repriceBar" class="hidden sticky bottom-0 -mx-3 -mb-6 p-3 bg-slate-100 border-t border-slate-200">
+        <button id="repricePrintBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm active:scale-[0.99] transition"></button>
+        <button id="repriceRestBtn" type="button" class="w-full py-3.5 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch printing of repriced items: progress, where it stopped, result -->
+  <div id="repriceSheet" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex flex-col justify-end items-center">
+    <div id="repriceSheetBody" role="dialog" aria-modal="true" aria-labelledby="repriceSheetTitle" class="w-full max-w-md max-h-full overflow-y-auto bg-white rounded-t-3xl p-5 pb-7 flex flex-col gap-4"></div>
   </div>
 
   <!-- Shown after every print: what was sent, and a reprint button -->
@@ -322,6 +339,7 @@
   <script src="products.js"></script>
   <script src="scanner.js"></script>
   <script src="print-log.js"></script>
+  <script src="reprice.js"></script>
   <script>
     // P15 BLE GATT UUIDs (Marklife / L11 Protocol)
     const PRIMARY_SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
@@ -805,7 +823,7 @@
 
       try {
         for (const { bytesPerRow, height, data } of bitmaps) {
-          btnLabel.textContent = `列印中 (${sent + 1} / ${bitmaps.length})...`;
+          if (btnLabel) btnLabel.textContent = `列印中 (${sent + 1} / ${bitmaps.length})...`;
           const parts = [
             [0x1F, 0x70, 0x02, state.density],  // density
             new Uint8Array(15),                 // wake up
@@ -947,9 +965,11 @@
       try { return localStorage.getItem(TAB_KEY) || 'price'; } catch (e) { return 'price'; }
     }
     function switchTab(tab) {
-      if (tab !== 'shelf') tab = 'price';
+      if (!['shelf', 'reprice'].includes(tab)) tab = 'price';
+      if (tab === 'reprice' && el.repriceTab.classList.contains('hidden')) tab = 'price';
       el.tabPrice.classList.toggle('hidden', tab !== 'price');
       el.tabShelf.classList.toggle('hidden', tab !== 'shelf');
+      el.tabReprice.classList.toggle('hidden', tab !== 'reprice');
       document.querySelectorAll('.tab-btn').forEach(btn => {
         const active = btn.dataset.tab === tab;
         btn.classList.toggle('bg-slate-900', active);
@@ -958,6 +978,7 @@
       });
       try { localStorage.setItem(TAB_KEY, tab); } catch (e) {}
       if (tab === 'shelf') { renderDbStatus(); renderShelfPreview(); }
+      if (tab === 'reprice') Reprice.open();
     }
 
     function formatSyncTime(iso) {
@@ -994,6 +1015,7 @@
         renderDbStatus();
         renderLogPending();
         Products.start();
+        Reprice.load();
         showToast(`已啟用：${info.store} ${info.label}`);
       } catch (err) {
         el.deviceError.textContent = err.code ? err.message : '連線失敗，請檢查網路後再試一次';
@@ -1175,6 +1197,8 @@
       Object.assign(el, {
         tabPrice: document.getElementById('tabPrice'),
         tabShelf: document.getElementById('tabShelf'),
+        tabReprice: document.getElementById('tabReprice'),
+        repriceTab: document.getElementById('repriceTab'),
         dbStatus: document.getElementById('dbStatus'),
         deviceCode: document.getElementById('deviceCode'),
         deviceBtn: document.getElementById('deviceBtn'),
@@ -1258,6 +1282,26 @@
       updateShelfCopiesUI();
     }
 
+    // The 改價 tab is there only while there is something on the list
+    function setRepriceTab(visible, count) {
+      const wasOpen = !el.tabReprice.classList.contains('hidden');
+      el.repriceTab.classList.toggle('hidden', !visible);
+      document.getElementById('tabBar').classList.toggle('grid-cols-2', !visible);
+      document.getElementById('tabBar').classList.toggle('grid-cols-3', visible);
+      const badge = document.getElementById('repriceCount');
+      badge.textContent = String(count);
+      badge.classList.toggle('hidden', !count);
+      if (wasOpen && !visible) switchTab('price');
+    }
+
+    async function printRepriceSticker(canvas) {
+      const result = await printBitmaps([encodeBitmapForP15(canvas)]);
+      // Lost while waiting for the printer to answer: whether this sticker came out is unknown
+      if (!state.txChar) return { sent: result ? result.sent : 0, problem: '標籤機斷線了' };
+      await sleep(250);
+      return result;
+    }
+
     // ---- Install as app (PWA) ----
     let deferredInstall = null;
     window.addEventListener('beforeinstallprompt', e => {
@@ -1295,6 +1339,11 @@
       updateCopiesUI();
       renderHistory();
       initShelf();
+      Reprice.init({
+        setTab: setRepriceTab, toast: showToast, connect: connectPrinter, print: printRepriceSticker,
+        isConnected: () => !!state.txChar,
+        stickerOptions: () => ({ flip: state.flip180, comma: state.useComma })
+      });
       switchTab(loadTab());
       // Redraw once the web font has loaded so the preview and printed label use the same glyphs
       Stickers.fontsReady().then(() => { renderLabelPreview(); renderShelfPreview(); });
