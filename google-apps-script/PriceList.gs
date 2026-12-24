@@ -14,8 +14,8 @@ const PL_COL = { sku: 1, price: 2, date: 3, ok: 4, name: 5, status: 8, store: 9 
 const PL_ROWS = 300;       // 先畫好勾選格的列數；超過時，填到哪一列就補到哪一列
 const PL_APPLY_HOUR = 4;   // 每天清晨幾點套用新價格（要早於 Firebase 每日同步的 5 點）
 const PL_KEEP_DAYS = 3;    // 處理完的商品在 App 多留幾天，讓店員可以再印或改回
-// 不是店面的「店」（V 是店長和老闆的手機）：可以看清單和試印，但不列欄位、不記錄處理結果。要列出來就從這裡刪掉
-const PL_SKIP_STORES = ['V'];
+// 填在這裡的店可以看清單和試印，但不列欄位、不記錄處理結果。例如 ['V']
+const PL_SKIP_STORES = [];
 const PL_LIVE = '已生效';
 const PL_TODO = '未處理';
 const PL_NONE = '架上沒有';
