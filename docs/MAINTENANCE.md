@@ -43,13 +43,14 @@
 | `stickers.js` | 三種貼紙的版面（標價、上架第一張、上架第二張 QR）。App 與列印紀錄頁共用。 |
 | `backend.js` | Apps Script 網址（`SHEET_API`）、裝置 token、呼叫後端。 |
 | `products.js` | 查商品：Firebase → 試算表 → 裝置裡存的資料。目前預設關閉 Firebase，見 [`FIREBASE.md`](FIREBASE.md)。 |
+| `scanner.js` | 鏡頭掃 QR：優先用 Chrome 內建功能，沒有時改用 `vendor/jsQR`。只讀白框內的畫面，讀到的文字交給 `index.html` 處理。 |
 | `print-log.js` | 列印紀錄的裝置暫存與補傳。 |
 | `reprice.js` | 「改價」分頁：勾選、整批列印、中斷後接著印、回報結果。 |
 | `log.html` | 列印紀錄查詢頁，給店長用。店員 App 沒有連結。 |
 | `manifest.webmanifest` | 可安裝 App 的設定：名稱、圖示、獨立視窗、scope `/bluetooth01/`。 |
 | `sw.js` | Service worker：離線快取 App 本身與 CDN 資源；不快取商品查詢。 |
 | `qr-test.html` | QR 貼紙測試頁（第二張貼紙）：手動輸入 SKU 與標記（大、小或其他短字，可留白），列印 8 mm／10.5 mm 兩種 QR，並可用鏡頭試掃。與 `index.html` 不共用程式碼，店員畫面沒有連結。測試結束後可整頁移除。 |
-| `vendor/` | QR 產生（qrcode-generator，MIT；App 也使用，不可移除）與測試頁的備援掃描程式（jsQR，Apache-2.0）。 |
+| `vendor/` | QR 產生（qrcode-generator，MIT；App 也使用，不可移除）與備援掃描程式（jsQR，Apache-2.0；App 也使用，不可移除）。 |
 | `icons/` | App 圖示（192、512、maskable 512、Apple 180）。 |
 | `google-apps-script/Code.gs` | 商品查詢後端，貼在商品試算表的 Apps Script 中部署。 |
 | `google-apps-script/PriceList.gs` | 「改價清單」後端。和 `Code.gs` 放在同一個 Apps Script 專案。 |

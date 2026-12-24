@@ -234,6 +234,7 @@
               class="w-full min-w-0 bg-transparent text-xl font-extrabold text-slate-900 tracking-tight outline-none" />
           </div>
           <button type="submit" class="px-4 py-3.5 rounded-xl bg-slate-900 text-white font-semibold text-sm active:scale-95 transition">查詢</button>
+          <button id="scanBtn" type="button" class="px-3.5 py-3.5 rounded-xl bg-white border border-slate-300 font-semibold text-sm whitespace-nowrap active:scale-95 transition">掃碼</button>
         </form>
         <div id="offlineNote" class="hidden text-sm text-amber-700 font-semibold"></div>
         <div id="skuMatches" class="hidden flex flex-col gap-1.5"></div>
@@ -252,7 +253,7 @@
         </div>
       </section>
 
-      <div id="shelfEmpty" class="py-16 text-center text-sm text-slate-500">輸入 SKU，兩張貼紙會一起出現</div>
+      <div id="shelfEmpty" class="py-16 text-center text-sm text-slate-500">輸入 SKU 或掃碼，兩張貼紙會一起出現</div>
 
       <!-- Both shelf stickers: preview and print -->
       <section id="shelfPrintCard" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
@@ -317,6 +318,18 @@
     </div>
   </div>
 
+  <!-- Camera: scan the QR sticker to look the product up -->
+  <div id="scanSheet" role="dialog" aria-modal="true" aria-labelledby="scanTitle" class="hidden fixed inset-0 z-40 bg-slate-900 text-white flex flex-col items-center justify-center gap-5 p-5">
+    <h2 id="scanTitle" class="text-xl font-bold">掃描貼紙上的 QR Code</h2>
+    <div id="scanView" class="relative shrink-0 aspect-square rounded-2xl overflow-hidden bg-black" style="width: min(100%, 24rem, max(8rem, 100vh - 15rem))">
+      <video id="scanVideo" playsinline muted class="w-full h-full object-cover"></video>
+      <!-- 15% in from each side = the middle 70%, FRAME in scanner.js -->
+      <div id="scanFrame" class="absolute border-4 border-white rounded-xl" style="inset: 15%"></div>
+    </div>
+    <p id="scanMessage" role="status" class="w-full max-w-sm min-h-12 text-center text-base font-semibold"></p>
+    <button id="scanCloseBtn" type="button" class="w-full max-w-sm py-3.5 rounded-xl bg-white text-slate-900 font-bold text-base active:scale-[0.99] transition">關閉</button>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg max-w-[90vw] text-center"></div>
 
@@ -324,6 +337,7 @@
   <script src="stickers.js"></script>
   <script src="backend.js"></script>
   <script src="products.js"></script>
+  <script src="scanner.js"></script>
   <script src="print-log.js"></script>
   <script src="reprice.js"></script>
   <script>
@@ -944,7 +958,7 @@
     const shelf = {
       item: null,
       copies: 1,
-      busy: false
+      lookup: 0 // number of the latest search; answers to older ones are ignored
     };
 
     function loadTab() {
@@ -1028,9 +1042,10 @@
       el.shelfPrintCard.scrollIntoView({ block: 'end' });
     }
 
-    async function searchSku() {
+    // A scanned code is always a whole SKU, so exactOnly leaves out partial matches
+    async function searchSku({ exactOnly = false } = {}) {
       const q = el.skuInput.value.trim();
-      if (!q || shelf.busy) return;
+      if (!q) return;
       if (!Backend.deviceToken()) {
         el.deviceWarning.classList.remove('hidden');
         showToast('請先輸入裝置碼');
@@ -1039,23 +1054,24 @@
       let results;
       shelf.item = null;
       renderItem();
-      shelf.busy = true;
+      const lookup = ++shelf.lookup;
       el.skuMatches.classList.remove('hidden');
       el.skuMatches.innerHTML = '<div class="text-sm text-slate-500">查詢中…</div>';
       try {
         const found = await Products.find(q);
+        if (lookup !== shelf.lookup) return;
         results = found.items;
         renderDbStatus(found);
       } catch (e) {
+        if (lookup !== shelf.lookup) return;
         el.skuMatches.innerHTML = '';
         el.skuMatches.classList.add('hidden');
         renderDbStatus();
         if (e.code === 'device_invalid') el.deviceWarning.classList.remove('hidden');
         showToast('查詢失敗：' + (e.message || '請檢查網路'), 4000);
         return;
-      } finally {
-        shelf.busy = false;
       }
+      if (exactOnly) results = results.filter(it => String(it.sku).trim().toUpperCase() === q.toUpperCase());
 
       el.skuMatches.innerHTML = '';
       if (!results.length) {
@@ -1084,6 +1100,35 @@
         b.addEventListener('click', () => selectItem(it));
         el.skuMatches.appendChild(b);
       });
+    }
+
+    // ---- Scan to look up ----
+    function closeScan() {
+      Scanner.stop(el.scanVideo);
+      el.scanSheet.classList.add('hidden');
+    }
+
+    async function openScan() {
+      el.skuInput.blur();
+      el.scanView.classList.remove('hidden');
+      el.scanMessage.textContent = '把 QR Code 放進白框裡';
+      el.scanSheet.classList.remove('hidden');
+      try {
+        await Scanner.start(el.scanVideo, text => {
+          if (!Stickers.canQr(text)) {
+            el.scanMessage.textContent = '這不是商品貼紙的 QR Code，請掃貼紙上的 QR Code';
+            return false;
+          }
+          if (navigator.vibrate) navigator.vibrate(80);
+          el.scanSheet.classList.add('hidden');
+          el.skuInput.value = text.trim().toUpperCase();
+          searchSku({ exactOnly: true });
+          return true;
+        });
+      } catch (e) {
+        el.scanView.classList.add('hidden');
+        el.scanMessage.textContent = `${e.message}也可以直接輸入 SKU。`;
+      }
     }
 
     function renderItem() {
@@ -1160,6 +1205,10 @@
         skuInput: document.getElementById('skuInput'),
         offlineNote: document.getElementById('offlineNote'),
         skuMatches: document.getElementById('skuMatches'),
+        scanSheet: document.getElementById('scanSheet'),
+        scanView: document.getElementById('scanView'),
+        scanVideo: document.getElementById('scanVideo'),
+        scanMessage: document.getElementById('scanMessage'),
         itemCard: document.getElementById('itemCard'),
         fSku: document.getElementById('fSku'),
         fBrand: document.getElementById('fBrand'),
@@ -1199,6 +1248,10 @@
       document.querySelectorAll('.tab-btn').forEach(btn =>
         btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
       el.skuForm.addEventListener('submit', e => { e.preventDefault(); searchSku(); });
+      document.getElementById('scanBtn').addEventListener('click', openScan);
+      document.getElementById('scanCloseBtn').addEventListener('click', closeScan);
+      // Leaving the app must not keep the camera on
+      document.addEventListener('visibilitychange', () => { if (document.hidden) closeScan(); });
       el.shelfMinusBtn.addEventListener('click', () => { if (shelf.copies > 1) { shelf.copies--; updateShelfCopiesUI(); } });
       el.shelfPlusBtn.addEventListener('click', () => { if (shelf.copies < 99) { shelf.copies++; updateShelfCopiesUI(); } });
       el.shelfPrintBtn.addEventListener('click', printShelfStickers);
@@ -1206,6 +1259,9 @@
       el.qrCheck.addEventListener('change', updateShelfCopiesUI);
       // Typing a new SKU clears the old item, so its stickers cannot be printed by mistake
       el.skuInput.addEventListener('input', () => {
+        shelf.lookup++;
+        el.skuMatches.innerHTML = '';
+        el.skuMatches.classList.add('hidden');
         if (!shelf.item) return;
         shelf.item = null;
         renderItem();

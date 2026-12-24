@@ -7,6 +7,7 @@ const APP_SHELL = [
   './stickers.js',
   './backend.js',
   './products.js',
+  './scanner.js',
   './print-log.js',
   './reprice.js',
   './vendor/qrcode-generator-2.0.4.js',
