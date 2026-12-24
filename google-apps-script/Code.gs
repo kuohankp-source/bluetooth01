@@ -69,6 +69,10 @@ function handle_(p) {
         return json_({ ok: true, saved: appendLog_(device, p.records) });
       case 'logs':
         return json_(readLog_(Number(p.days) || 0));
+      case 'prices': // PriceList.gs
+        return json_(priceListFor_(device));
+      case 'pricemark':
+        return json_(markPriceList_(device, p.marks));
       default:
         return json_({ ok: false, error: 'unknown_action' });
     }
@@ -182,6 +186,7 @@ function count_(v) {
 
 function stickerKind_(r) {
   if (r.kind === 'price') return '手動標價';
+  if (r.kind === 'reprice') return '改價標價';
   if (count_(r.tag) && count_(r.qr)) return '標價＋QR';
   return count_(r.qr) ? '只有 QR' : '只有標價';
 }
