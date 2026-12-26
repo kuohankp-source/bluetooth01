@@ -110,7 +110,7 @@ const EarList = (() => {
     });
     const text = node('span', 'min-w-0');
     text.append(
-      node('span', 'block text-[17px] leading-snug font-bold break-words', [Stickers.earSize(it.size), it.price && Stickers.formatPrice(it.price)].filter(Boolean).join('　')),
+      node('span', 'block text-[17px] leading-snug font-bold break-words', [it.size, it.price && Stickers.formatPrice(it.price)].filter(Boolean).join('　')),
       node('span', 'block text-[13px] text-slate-600 break-words', [it.sku && `編碼\u00a0${it.sku}`, it.page && `頁碼\u00a0${it.page}`].filter(Boolean).join('・'))
     );
     if (wrong) text.append(node('span', 'block text-[13px] font-bold text-amber-800', wrong));
@@ -157,12 +157,12 @@ const EarList = (() => {
       key: JOB_KEY,
       app,
       draw: (canvas, it) => Stickers.drawEar(canvas, it, app.stickerOptions()),
-      title: it => [it.brand, Stickers.earModels(it.model).join(' '), Stickers.earSize(it.size)].filter(Boolean).join(' '),
+      title: it => [it.brand, Stickers.earModels(it.model).join(' '), it.size].filter(Boolean).join(' '),
       group: it => `${it.key}|${it.price}`,
       // log.html splits the name at ｜ to draw the sticker again
       record: list => ({
         kind: 'ear', price: Number(list[0].price), sku: list[0].sku, name: `${list[0].brand}｜${list[0].model}`,
-        color: Stickers.earSize(list[0].size), page: list[0].page, mark: '', tag: list.length, qr: 0
+        color: list[0].size, page: list[0].page, mark: '', tag: list.length, qr: 0
       }),
       doneHint: '同一種會連在一起出來',
       onPrinted: () => {},

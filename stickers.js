@@ -239,12 +239,6 @@ const Stickers = (() => {
   function earModels(v) {
     return String(v || '').split(/[,，、]/).map(m => m.replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim()).filter(Boolean);
   }
-  // "30", "30 MM" and "30m/m" -> "30mm". Other text, e.g. "XL", stays
-  function earSize(v) {
-    const s = String(v || '').trim();
-    const n = /^(\d+(?:\.\d+)?)\s*(?:m\/?m)?$/i.exec(s);
-    return n ? `${n[1]}mm` : s;
-  }
 
   // Ear pad sticker. Top: page (always in the corner), brand, price. Bottom: helmets on the left, size on
   // the right. A second line starts only between two helmets, never inside one.
@@ -276,7 +270,7 @@ const Stickers = (() => {
       ctx.fillText(brand, brandX, 18, brandRoom);
       spacing('0px');
 
-      const size = earSize(it.size);
+      const size = String(it.size || '').trim(); // printed exactly as the sheet has it
       const models = earModels(it.model);
       // Largest type that fits: one line, two from 28 px down, three from 19 px down
       const layout = sizePx => {
@@ -314,5 +308,5 @@ const Stickers = (() => {
     return Promise.all(['600 48px Inter', '500 22px Inter', '400 48px Tinos'].map(f => document.fonts.load(f))).catch(() => {});
   }
 
-  return { formatPrice, normalizePrice, canQr, isRainwear, drawPrice, drawShelf, drawQr, drawEar, earModels, earSize, fontsReady };
+  return { formatPrice, normalizePrice, canQr, isRainwear, drawPrice, drawShelf, drawQr, drawEar, earModels, fontsReady };
 })();
