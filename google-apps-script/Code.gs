@@ -22,6 +22,17 @@ const DEVICE_SHEET = 'devices';
 // 商品資料所在的工作表名稱（A01店面標籤列印 的「商品」）；留空則使用第一個工作表
 const PRODUCT_SHEET = '商品';
 
+// 常用耳邊清單（App 的「常用耳邊清單」分頁），第一列是表頭
+const EAR_SHEET = '常用耳邊';
+const EAR_COLUMNS = {
+  page: ['頁碼', '存貨本頁碼'],
+  brand: ['廠牌', '品牌'],
+  model: ['適用帽款', '帽款'],
+  sku: ['編碼', 'sku'],
+  size: ['尺寸'],
+  price: ['價格', '售價']
+};
+
 // 列印紀錄工作表；第一次收到紀錄時自動建立
 const LOG_SHEET = '列印紀錄';
 const LOG_HEADER = ['列印時間', '店', '裝置', '貼紙', 'SKU', '品名', '顏色', '價格', '標價張數', 'QR張數',
@@ -68,6 +79,8 @@ function handle_(p) {
         return json_({ ok: true, items: lookup_(String(p.sku || '')) });
       case 'firebase': // Firebase.gs
         return json_(firebaseLogin_(String(p.deviceToken), device));
+      case 'ears':
+        return json_({ ok: true, items: earList_() });
       case 'log':
         return json_({ ok: true, saved: appendLog_(device, p.records) });
       case 'logs':
@@ -184,6 +197,27 @@ function lookup_(q) {
   return hits;
 }
 
+// ---- 常用耳邊清單（唯讀）----
+
+function earList_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EAR_SHEET);
+  if (!sh) return [];
+  const values = sh.getDataRange().getDisplayValues();
+  const header = values[0].map(norm_);
+  const cols = {};
+  Object.keys(EAR_COLUMNS).forEach(function (k) {
+    cols[k] = header.findIndex(function (h) { return EAR_COLUMNS[k].indexOf(h) >= 0; });
+  });
+  ['brand', 'model', 'size', 'price'].forEach(function (k) {
+    if (cols[k] < 0) throw new Error('「' + EAR_SHEET + '」第一列找不到「' + EAR_COLUMNS[k][0] + '」');
+  });
+  return values.slice(1).map(function (v) {
+    const it = {};
+    Object.keys(cols).forEach(function (k) { it[k] = cols[k] >= 0 ? v[cols[k]].trim() : ''; });
+    return it;
+  }).filter(function (it) { return it.model || it.sku; });
+}
+
 // ---- 列印紀錄 ----
 
 function text_(v, max) {
@@ -198,6 +232,7 @@ function count_(v) {
 function stickerKind_(r) {
   if (r.kind === 'price') return '手動標價';
   if (r.kind === 'reprice') return '改價標價';
+  if (r.kind === 'ear') return '常用耳邊';
   if (count_(r.tag) && count_(r.qr)) return '標價＋QR';
   return count_(r.qr) ? '只有 QR' : '只有標價';
 }
@@ -241,7 +276,7 @@ function appendLog_(device, records) {
       seen[id] = true;
       rows.push([
         time(now - Math.max(0, Number(r.ago) || 0)), text_(device.store), text_(device.label), stickerKind_(r),
-        text_(r.sku), text_(r.name), text_(r.color), Math.max(0, Math.round(Number(r.price) || 0)),
+        text_(r.sku), text_(r.name, 120), text_(r.color), Math.max(0, Math.round(Number(r.price) || 0)),
         count_(r.tag), count_(r.qr), r.reprint ? '重印' : '', text_(r.page), text_(r.mark), text_(r.note), time(now), id
       ]);
     });

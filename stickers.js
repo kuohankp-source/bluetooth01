@@ -158,11 +158,84 @@ const Stickers = (() => {
     });
   }
 
+  // Ear pads: helmets are separated by commas in the sheet, e.g. "803/ P/ W, K896" -> ["803/P/W", "K896"]
+  function earModels(v) {
+    return String(v || '').split(/[,，、]/).map(m => m.replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+  // "30", "30 MM" and "30m/m" -> "30mm". Other text, e.g. "XL", stays
+  function earSize(v) {
+    const s = String(v || '').trim();
+    const n = /^(\d+(?:\.\d+)?)\s*(?:m\/?m)?$/i.exec(s);
+    return n ? `${n[1]}mm` : s;
+  }
+
+  // Ear pad sticker. Top: page (always in the corner), brand, price. Bottom: helmets on the left, size on
+  // the right. A second line starts only between two helmets, never inside one.
+  function drawEar(canvas, it, { flip = false, comma = false } = {}) {
+    paint(canvas, flip, ctx => {
+      const left = 10;
+      const right = W - 10;
+      const page = String(it.page || '').trim();
+      const brand = String(it.brand || '').trim();
+      const spacing = v => { if ('letterSpacing' in ctx) ctx.letterSpacing = v; };
+
+      ctx.textAlign = 'left';
+      spacing('1px');
+      fitFont(ctx, page, 80, 22, 12, 500, TEXT_FONT);
+      ctx.fillText(page, left, 18);
+      const brandX = Math.max(72, left + ctx.measureText(page).width + 12);
+      ctx.font = `500 22px ${TEXT_FONT}`;
+      const brandW = ctx.measureText(brand).width;
+      spacing('0px');
+      const price = formatPrice(it.price, comma);
+      fitFont(ctx, price, right - brandX - brandW - 8, 34, 26, 400, PRICE_FONT);
+      const priceW = ctx.measureText(price).width;
+      ctx.textAlign = 'right';
+      ctx.fillText(price, right, 19);
+      ctx.textAlign = 'left';
+      spacing('1px');
+      const brandRoom = right - priceW - 8 - brandX;
+      fitFont(ctx, brand, brandRoom, 22, 12, 500, TEXT_FONT);
+      ctx.fillText(brand, brandX, 18, brandRoom);
+      spacing('0px');
+
+      const size = earSize(it.size);
+      const models = earModels(it.model);
+      // Largest type that fits: one line, two from 28 px down, three from 19 px down
+      const layout = sizePx => {
+        fitFont(ctx, size, 96, sizePx, 14, 600, TEXT_FONT);
+        const sizeFont = ctx.font;
+        const room = right - left - (size ? Math.min(96, ctx.measureText(size).width) + 12 : 0);
+        for (let px = 46; ; px--) {
+          ctx.font = `600 ${px}px ${TEXT_FONT}`;
+          const lines = [];
+          models.forEach(m => {
+            const longer = lines.length ? `${lines[lines.length - 1]}  ${m}` : m;
+            if (lines.length && ctx.measureText(longer).width <= room) lines[lines.length - 1] = longer;
+            else lines.push(m);
+          });
+          const fits = lines.length <= (px > 28 ? 1 : px > 19 ? 2 : 3) && lines.every(l => ctx.measureText(l).width <= room);
+          if (fits || px === 12) return { px, lines, room, sizeFont };
+        }
+      };
+      let best = layout(46);
+      if (best.px < 22) best = layout(26); // many helmets: they need the room more than the size does
+
+      ctx.textAlign = 'right';
+      ctx.font = best.sizeFont;
+      ctx.fillText(size, right, 63, 96);
+      ctx.textAlign = 'left';
+      ctx.font = `600 ${best.px}px ${TEXT_FONT}`;
+      const step = best.lines.length > 2 ? 40 / (best.lines.length - 1) : 29;
+      best.lines.forEach((l, i) => ctx.fillText(l, left, 63 + (i - (best.lines.length - 1) / 2) * step, best.room));
+    });
+  }
+
   // Resolves once the web fonts are in, so preview, print and log use the same glyphs
   function fontsReady() {
     if (!document.fonts || !document.fonts.load) return Promise.resolve();
     return Promise.all(['600 48px Inter', '500 22px Inter', '400 48px Tinos'].map(f => document.fonts.load(f))).catch(() => {});
   }
 
-  return { formatPrice, normalizePrice, canQr, drawPrice, drawShelf, drawQr, fontsReady };
+  return { formatPrice, normalizePrice, canQr, drawPrice, drawShelf, drawQr, drawEar, earModels, earSize, fontsReady };
 })();

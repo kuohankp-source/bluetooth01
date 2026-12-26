@@ -35,7 +35,7 @@
     th:first-child, td:first-child { padding-left: 18px; }
     tr:last-child td { border-bottom: 0; }
     tr.selected { background: #eff6ff; }
-    td button { height: 44px; border-radius: 10px; font-size: 15px; }
+    td button { height: 44px; white-space: nowrap; border-radius: 10px; font-size: 15px; }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .time { white-space: nowrap; font-variant-numeric: tabular-nums; }
     .sub { font-size: 14px; color: #475569; }
@@ -120,10 +120,12 @@
   const money = v => (Number(v) ? Stickers.formatPrice(v) : '—');
 
   function prepare(r, prices) {
-    const now = r.tag && r.sku ? Stickers.normalizePrice(prices[r.sku]) : '';
+    const ear = r.kind === '常用耳邊'; // its prices come from the 常用耳邊 sheet, not from 商品
+    const now = r.tag && r.sku && !ear ? Stickers.normalizePrice(prices[r.sku]) : '';
     return {
       ...r,
-      manual: !r.sku,
+      ear,
+      manual: !r.sku && !ear,
       total: r.tag + r.qr,
       priceNow: now && now !== r.price ? now : '',
       late: ms(r.received) - ms(r.at) > LATE_MS
@@ -214,7 +216,10 @@
     $('tagCanvas').hidden = !r.tag;
     $('qrCanvas').hidden = !r.qr;
     if (r.manual) Stickers.drawPrice($('tagCanvas'), r.price);
-    else Stickers.drawShelf($('tagCanvas'), r);
+    else if (r.ear) {
+      const [brand, model] = r.name.split('｜');
+      Stickers.drawEar($('tagCanvas'), { ...r, brand, model, size: r.color });
+    } else Stickers.drawShelf($('tagCanvas'), r);
     if (r.qr) Stickers.drawQr($('qrCanvas'), r.sku, r.mark);
 
     $('notice').hidden = !r.priceNow && !r.manual;
