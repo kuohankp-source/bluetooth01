@@ -1211,7 +1211,7 @@
       const it = shelf.item;
       if (!it) return;
       Stickers.drawShelf(el.shelfCanvas, it, { flip: state.flip180, comma: state.useComma });
-      Stickers.drawQr(el.qrCanvas, it.sku, it.mark, { flip: state.flip180 });
+      Stickers.drawQr(el.qrCanvas, it, { flip: state.flip180 });
       el.qrCheck.disabled = !Stickers.canQr(it.sku);
       el.qrNote.classList.toggle('hidden', Stickers.canQr(it.sku));
     }

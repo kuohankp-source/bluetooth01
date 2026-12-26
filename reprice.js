@@ -92,7 +92,7 @@ const Reprice = (() => {
     const box = node('span', 'flex-1 min-w-0');
     box.append(
       node('span', 'block text-base font-bold break-words', fullName(it) || it.sku),
-      node('span', 'block text-xs text-slate-600 break-words', [it.model, it.sku, it.page].filter(Boolean).join('・'))
+      node('span', 'block text-xs text-slate-600 break-words', [it.model, Stickers.isRainwear(it) && it.size, it.sku, it.page].filter(Boolean).join('・'))
     );
     return box;
   }
@@ -243,7 +243,7 @@ const Reprice = (() => {
       key: JOB_KEY,
       app,
       draw: (canvas, it) => Stickers.drawShelf(canvas, it, app.stickerOptions()),
-      title: it => `${fullName(it) || it.sku} ${money(it.price)}`,
+      title: it => `${fullName(it) || it.sku}${Stickers.isRainwear(it) && it.size ? ` ${it.size}` : ''} ${money(it.price)}`,
       group: it => it.key,
       record: list => ({
         kind: 'reprice', price: Number(list[0].price), sku: list[0].sku, name: list[0].name, color: list[0].color,
