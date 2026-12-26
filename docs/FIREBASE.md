@@ -61,6 +61,7 @@ Firebase 專案 `supplies-test-eb3312` 與備品管理系統共用（Firestore �
 | :--- | :--- |
 | 來源工作表 | `Code.gs` 的 `PRODUCT_SHEET`，改完要重新部署 |
 | 每日同步時間 | `Firebase.gs` 的 `FB_SYNC_HOUR`，改完重做一次「啟用同步與裝置碼」 |
+| 多傳一個商品欄位給 App | `Code.gs` 的 `COLUMNS`。儲存後部署新版本，再勾選「立即同步」 |
 | 改由其他系統供應商品 | `products.js` 的 `find()`，App 其他部分只使用它 |
 | 其他後端功能改價後立即生效 | 寫完試算表後呼叫 `syncProducts_(false)` |
 

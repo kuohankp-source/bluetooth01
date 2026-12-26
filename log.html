@@ -155,7 +155,7 @@
     try {
       const res = await Backend.get({ action: 'logs', days: $('days').value });
       if (mine !== request) return;
-      rows = res.rows.map(r => prepare(r, res.prices));
+      rows = res.rows.map(r => prepare({ ...(res.goods || {})[r.sku], ...r }, res.prices));
       truncated = res.truncated;
       fillOptions($('store'), rows.map(r => r.store).filter(Boolean));
       fillOptions($('kind'), rows.map(r => r.kind));
@@ -220,12 +220,12 @@
       const [brand, model] = r.name.split('｜');
       Stickers.drawEar($('tagCanvas'), { ...r, brand, model, size: r.color });
     } else Stickers.drawShelf($('tagCanvas'), r);
-    if (r.qr) Stickers.drawQr($('qrCanvas'), r.sku, r.mark);
+    if (r.qr) Stickers.drawQr($('qrCanvas'), r);
 
     $('notice').hidden = !r.priceNow && !r.manual;
     $('notice').textContent = r.manual
       ? '價格是店員自己輸入的，查不到貼在哪個商品上。'
-      : `商品表現在的價格是 ${money(r.priceNow)}，和印出的不同。帽子上可能還貼著舊價格。`;
+      : `商品表現在的價格是 ${money(r.priceNow)}，和印出的不同。商品上可能還貼著舊價格。`;
 
     const facts = [['時間', shortTime(r.at)], ['店／裝置', place(r)]];
     if (r.tag) facts.push(['標價貼紙', `${r.tag} 張`]);

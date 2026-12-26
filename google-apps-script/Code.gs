@@ -50,7 +50,8 @@ const COLUMNS = {
   size: ['尺寸', 'size'],
   price: ['價格', '售價', '定價', '單價', 'price'],
   page: ['存貨本頁碼', '紙本存貨本頁碼', '頁碼'],
-  mark: ['標記', '內部標記']
+  mark: ['標記', '內部標記'],
+  type: ['種類碼']
 };
 
 function doGet(e) {
@@ -293,11 +294,11 @@ function appendLog_(device, records) {
   }
 }
 
-/** 最近 days 天（含今天，0 = 全部）的紀錄，新的在前；prices 是這些 SKU 在商品表的現價。 */
+/** 最近 days 天（含今天，0 = 全部）的紀錄，新的在前；prices 是這些 SKU 在商品表的現價，goods 是重畫貼紙要用的資料。 */
 function readLog_(days) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOG_SHEET);
   const total = sh ? sh.getLastRow() - 1 : 0;
-  if (total < 1) return { ok: true, rows: [], prices: {}, truncated: false };
+  if (total < 1) return { ok: true, rows: [], prices: {}, goods: {}, truncated: false };
   const n = Math.min(total, LOG_READ_LIMIT);
   const values = sh.getRange(total + 2 - n, 1, n, LOG_HEADER.length).getDisplayValues();
   const from = days > 0
@@ -313,9 +314,13 @@ function readLog_(days) {
   });
   // 斷網補傳的紀錄會晚寫入，所以依列印時間排序
   rows.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
-  const prices = {};
-  readProducts_().forEach(function (it) { if (wanted[it.sku]) prices[it.sku] = it.price; });
-  return { ok: true, rows: rows, prices: prices, truncated: total > n && values[0][0] >= from };
+  const prices = {}, goods = {};
+  readProducts_().forEach(function (it) {
+    if (!wanted[it.sku]) return;
+    prices[it.sku] = it.price;
+    goods[it.sku] = { type: it.type, brand: it.brand, size: it.size };
+  });
+  return { ok: true, rows: rows, prices: prices, goods: goods, truncated: total > n && values[0][0] >= from };
 }
 
 function json_(obj) {

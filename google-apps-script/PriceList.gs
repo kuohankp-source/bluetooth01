@@ -386,6 +386,7 @@ function priceListFor_(device) {
       const p = (products[r.sku] || [{}])[0];
       return {
         key: keyOf_(r), sku: r.sku, name: String(r.name), color: String(r.color), model: p.model || '', page: p.page || '', mark: p.mark || '',
+        type: p.type || '', brand: p.brand || '', size: p.size || '',
         old: r.old === '' ? '' : String(r.old), price: String(r.price), date: r.date, live: !!r.live, state: r.state || 'todo', printed: r.printed || 0
       };
     })
