@@ -1,6 +1,6 @@
 // P15 價格貼紙快印 — offline cache.
 // Bump CACHE_VERSION whenever index.html, the scripts or the assets below change.
-const CACHE_VERSION = 'p15-v8';
+const CACHE_VERSION = 'p15-v10';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './batch.js',
   './reprice.js',
   './sku-list.js',
+  './ear-list.js',
   './vendor/qrcode-generator-2.0.4.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

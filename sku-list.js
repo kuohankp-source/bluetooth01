@@ -88,7 +88,7 @@ const SkuList = (() => {
     if (!hold && !Number(price)) hold = '沒有價格';
     return {
       sku: it.sku.trim().toUpperCase(), name: it.name || '', color: it.color || '', model: it.model || '',
-      page: it.page || '', mark: it.mark || '', price, hold
+      page: it.page || '', mark: it.mark || '', type: it.type || '', brand: it.brand || '', size: it.size || '', price, hold
     };
   }
 
@@ -211,7 +211,7 @@ const SkuList = (() => {
         batch.revise(entry => {
           const it = bySku.get(entry.sku);
           if (!it) return entry;
-          return it.hold ? null : { ...entry, price: it.price, name: it.name, color: it.color, page: it.page, mark: it.mark };
+          return it.hold ? null : { ...entry, price: it.price, name: it.name, color: it.color, page: it.page, mark: it.mark, type: it.type, brand: it.brand, size: it.size };
         });
         if (changed) app.toast(`有 ${changed} 頂的資料更新了，請核對後再按一次列印`, 5000);
         return !changed;
@@ -232,8 +232,8 @@ const SkuList = (() => {
     if (!await refresh()) return;
     // Stickers of one helmet come out together
     batch.start(list.items.filter(it => it.on).flatMap(it => {
-      const { sku, name, color, page, mark, price } = it;
-      const one = kind => ({ kind, sku, name, color, page, mark, price });
+      const { sku, name, color, page, mark, type, brand, size, price } = it;
+      const one = kind => ({ kind, sku, name, color, page, mark, type, brand, size, price });
       return Array.from({ length: it.n }, () => [it.tag && one('tag'), it.qr && one('qr')]).flat().filter(Boolean);
     }));
   }
@@ -299,7 +299,7 @@ const SkuList = (() => {
     const text = node('span', 'flex-1 min-w-0');
     text.append(
       node('span', 'block text-base font-bold break-words', fullName(it)),
-      node('span', 'block text-xs text-slate-600 break-words', [it.model, it.sku, it.page].filter(Boolean).join('・'))
+      node('span', 'block text-xs text-slate-600 break-words', [it.model, Stickers.isRainwear(it) && it.size, it.sku, it.page].filter(Boolean).join('・'))
     );
     if (it.hold) text.append(node('span', 'block text-sm font-bold text-rose-700', `資料待確認（${it.hold}），請通知店長`));
     else if (it.warn) text.append(node('span', 'block text-sm font-bold text-amber-800', it.warn));
@@ -440,8 +440,8 @@ const SkuList = (() => {
     batch = Batch.create({
       key: JOB_KEY,
       app,
-      draw: (canvas, e) => (e.kind === 'tag' ? Stickers.drawShelf(canvas, e, app.stickerOptions()) : Stickers.drawQr(canvas, e.sku, e.mark, app.stickerOptions())),
-      title: e => `${fullName(e)} ${e.kind === 'tag' ? '標價' : 'QR'}`,
+      draw: (canvas, e) => (e.kind === 'tag' ? Stickers.drawShelf(canvas, e, app.stickerOptions()) : Stickers.drawQr(canvas, e, app.stickerOptions())),
+      title: e => `${fullName(e)}${Stickers.isRainwear(e) && e.size ? ` ${e.size}` : ''} ${e.kind === 'tag' ? '標價' : 'QR'}`,
       group: e => e.sku,
       record: entries => {
         const { sku, name, color, page, mark, price } = entries[0];

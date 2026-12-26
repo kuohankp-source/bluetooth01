@@ -1,9 +1,9 @@
 # 商品查詢改用 Firebase
 
-試算表是母檔，App 從 Firebase（Firestore）讀商品。同步時機：每天清晨 5 點左右一次，以及在「同步狀態」工作表勾選「立即同步」。
+試算表是母檔，App 從 Firebase（Firestore）讀商品和常用耳邊清單。同步時機：每天清晨 5 點左右一次，以及在「同步狀態」工作表勾選「立即同步」。
 
 ```
-商品工作表 ──(Firebase.gs：每日／立即同步，只寫有變動的部分)──▶ Firestore label_catalog
+商品、常用耳邊工作表 ──(Firebase.gs：每日／立即同步，只寫有變動的部分)──▶ Firestore label_catalog
                                                                      │ 只限登記過的店內裝置讀取
 App：① Firebase ──3 秒沒回應──▶ ② 試算表（Code.gs）──連不上──▶ ③ 裝置裡存的資料（顯示提醒）
 ```
@@ -12,11 +12,12 @@ App：① Firebase ──3 秒沒回應──▶ ② 試算表（Code.gs）─�
 
 | Firestore 路徑 | 內容 |
 | :--- | :--- |
-| `label_catalog/meta` | 各包的雜湊、商品筆數、同步時間 |
+| `label_catalog/meta` | 各包和常用耳邊的雜湊、商品筆數、同步時間 |
 | `label_catalog/p00`～`p15` | 商品，依 SKU 分成 16 包，每包是一段 JSON |
+| `label_catalog/ears` | 常用耳邊清單，照工作表順序的一段 JSON。沿用 `label_catalog` 的權限規則，不用另外加 |
 | `label_devices/{uid}` | 可以讀取的裝置：`active`、店、名稱、`owner`（裝置 token 的 SHA-256）。`uid` 是該裝置的 Firebase 匿名帳號 |
 
-- 每次查詢只讀 `meta`，雜湊不同的包才重新下載。權限規則每次會再讀一次 `label_devices`，所以平常一次查詢算 2 次讀取，新裝置第一次約 34 次。同步最多寫 17 份商品文件，加上被停用的裝置。
+- 每次查詢只讀 `meta`，雜湊不同的包才重新下載。權限規則每次會再讀一次 `label_devices`，所以平常一次查詢算 2 次讀取，新裝置第一次約 36 次。同步最多寫 18 份文件，加上被停用的裝置。
 - 商品不限種類，全部同步。SKU 重複、沒有價格或價格不是正數的商品，只送 SKU 和原因，App 會擋下列印，並列在「同步狀態」。
 - 商品一次少掉超過 5% 時停止同步並寄信，要在「同步狀態」勾選「允許這次大量刪除」才會繼續。換成「商品_整合」時可能會遇到。
 - 之後的庫存請放在另一個集合，不要寫進 `label_catalog`。
@@ -61,7 +62,8 @@ Firebase 專案 `supplies-test-eb3312` 與備品管理系統共用（Firestore �
 | :--- | :--- |
 | 來源工作表 | `Code.gs` 的 `PRODUCT_SHEET`，改完要重新部署 |
 | 每日同步時間 | `Firebase.gs` 的 `FB_SYNC_HOUR`，改完重做一次「啟用同步與裝置碼」 |
-| 改由其他系統供應商品 | `products.js` 的 `find()`，App 其他部分只使用它 |
+| 多傳一個商品欄位給 App | `Code.gs` 的 `COLUMNS`。儲存後部署新版本，再勾選「立即同步」 |
+| 改由其他系統供應商品 | `products.js` 的 `find()`、`findMany()`、`ears()`，App 其他部分只使用它們 |
 | 其他後端功能改價後立即生效 | 寫完試算表後呼叫 `syncProducts_(false)` |
 
 ## 停用裝置
