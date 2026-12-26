@@ -1,22 +1,20 @@
 // 常用耳邊清單 tab: tick the ear pads that came in, set copies and print them in one go, without a lookup.
-// The list is the 常用耳邊 sheet (earList_ in Code.gs), kept on this device for when there is no network.
+// The list is the 常用耳邊 sheet, synced to Firebase together with the products (Products.ears()).
 // Printing: batch.js.
 const EarList = (() => {
   const JOB_KEY = 'p15_ear_job_v1';
-  const LIST_KEY = 'p15_ear_list_v1';
   const MAX_COPIES = 99;
   const FIELDS = ['page', 'brand', 'model', 'sku', 'size', 'price'];
 
-  const { node, button, save } = Batch;
+  const { node, button } = Batch;
   const $ = id => document.getElementById(id);
   let app;
-  let items = Backend.loadJSON(LIST_KEY, []);
+  let items = [];
+  let syncedAt = '';
   let message = '';
   let loading = false;
   let batch;
   const picks = new Map(); // key -> copies, for the ticked items
-
-  if (!Array.isArray(items)) items = [];
 
   // ---- List ----
 
@@ -43,9 +41,11 @@ const EarList = (() => {
     message = items.length ? '' : '讀取中…';
     render();
     try {
-      items = prepare((await Backend.get({ action: 'ears' })).items);
-      save(LIST_KEY, items);
-      message = items.length ? '' : '「常用耳邊」工作表還沒有資料';
+      const found = await Products.ears();
+      items = prepare(found.items);
+      syncedAt = found.syncedAt || '';
+      message = !items.length ? '「常用耳邊」工作表還沒有資料'
+        : found.source === 'device' ? '目前連不上網路，這是上次的清單，列印前請先核對價格' : '';
       const now = new Map(items.filter(it => !problem(it)).map(it => [it.key, it]));
       [...picks.keys()].forEach(k => { if (!now.has(k)) picks.delete(k); });
       // An unfinished batch can be days old: print today's price and page, and leave out removed items
@@ -129,7 +129,7 @@ const EarList = (() => {
   }
 
   function render() {
-    $('earCount').textContent = `共 ${items.length} 項`;
+    $('earCount').textContent = `共 ${items.length} 項${syncedAt ? `・${app.formatSyncTime(syncedAt)} 同步` : ''}`;
     $('earClearBtn').classList.toggle('hidden', !picks.size);
     $('earMessage').textContent = message;
     $('earMessage').classList.toggle('hidden', !message);
@@ -150,7 +150,7 @@ const EarList = (() => {
 
   // ---- Start ----
 
-  // hooks: like Batch's app, plus stickerOptions()
+  // hooks: like Batch's app, plus stickerOptions() and formatSyncTime()
   function init(hooks) {
     app = hooks;
     batch = Batch.create({

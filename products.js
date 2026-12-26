@@ -1,4 +1,4 @@
-// Product lookup for index.html. The rest of the app only uses Products.find() and findMany(), so the data source can be swapped here.
+// Product lookup for index.html. The rest of the app only uses Products.find(), findMany() and ears(), so the data source can be swapped here.
 //
 // Order: Firebase → the Google Sheet (Backend) → the copy saved on this device.
 // The whole catalog is kept on the device in 16 packs. A lookup reads one small Firestore document (meta) and
@@ -48,7 +48,7 @@ const Products = (() => {
 
   // ---- State ----
   let session = null; // { owner, projectId, apiKey, idToken, refreshToken, expiresAt }
-  let catalog = null; // { owner, syncedAt, packs: { p00: { hash, items } } }
+  let catalog = null; // { owner, syncedAt, packs: { p00: { hash, items } }, ears: { hash, items } }
   let ready = null;
   let signedInAt = 0;
 
@@ -105,15 +105,19 @@ const Products = (() => {
     const hashes = JSON.parse(meta.packs.stringValue);
     const have = (catalog && catalog.packs) || {};
     const packs = {};
-    await Promise.all(Object.entries(hashes).map(async ([id, hash]) => {
-      if (have[id] && have[id].hash === hash) { packs[id] = have[id]; return; }
+    const read = async (id, hash, old) => {
+      if (old && old.hash === hash) return old;
       const doc = await readDoc(id);
       // A sync landed between the two reads: the next lookup gets a consistent set
       if (doc.hash.stringValue !== hash) throw new Error('商品資料正在更新');
-      packs[id] = { hash, items: JSON.parse(doc.json.stringValue) };
-    }));
+      return { hash, items: JSON.parse(doc.json.stringValue) };
+    };
+    const [ears] = await Promise.all([
+      meta.ears ? read('ears', meta.ears.stringValue, catalog && catalog.ears) : null,
+      ...Object.entries(hashes).map(async ([id, hash]) => { packs[id] = await read(id, hash, have[id]); })
+    ]);
     const changed = !catalog || Object.keys(hashes).some(id => packs[id] !== have[id]) || catalog.syncedAt !== meta.syncedAt.timestampValue;
-    catalog = { owner: session.owner, syncedAt: meta.syncedAt.timestampValue, packs };
+    catalog = { owner: session.owner, syncedAt: meta.syncedAt.timestampValue, packs, ears };
     if (changed) await save('catalog', catalog);
   }
 
@@ -218,10 +222,30 @@ const Products = (() => {
     }
   }
 
+  /** The 常用耳邊 list, in sheet order. Same sources and result as find(). */
+  async function ears() {
+    const saved = source => ({ items: catalog.ears.items.map(it => ({ ...it })), source, syncedAt: catalog.syncedAt });
+    if (enabled()) {
+      try {
+        await within(refresh(), LIST_WAIT_MS);
+        return saved('firebase');
+      } catch (e) {
+        if (e.code === 'device_invalid') throw e;
+      }
+    }
+    try {
+      const r = await within(Backend.get({ action: 'ears' }), SHEET_WAIT_MS);
+      return { items: r.items || [], source: 'sheet' };
+    } catch (e) {
+      if (e.code || !enabled() || !catalog || !catalog.ears || catalog.owner !== Backend.deviceToken()) throw e;
+      return saved('device');
+    }
+  }
+
   // Sign in and download ahead of the first lookup
   function start() {
     if (enabled() && Backend.deviceToken()) refresh().catch(() => {});
   }
 
-  return { enabled, find, findMany, start };
+  return { enabled, find, findMany, ears, start };
 })();

@@ -10,7 +10,7 @@
 // 與備品管理系統共用同一個 Firebase 專案。網路 API 金鑰本來就是公開的，資料靠權限規則保護。
 const FB_PROJECT = 'supplies-test-eb3312';
 const FB_WEB_API_KEY = 'AIzaSyB18PHeoY2PUrD4nz-jGu98IGTeTvVw9Uk';
-const FB_CATALOG = 'label_catalog';   // 商品：meta 和 p00～p15，每份裝一部分商品
+const FB_CATALOG = 'label_catalog';   // 商品：meta 和 p00～p15，每份裝一部分商品；ears 是常用耳邊清單
 const FB_DEVICES = 'label_devices';   // 可以讀取的裝置
 const FB_PACKS = 16;
 const FB_SYNC_SHEET = '同步狀態';
@@ -121,16 +121,40 @@ function pushProducts_(allowDeletes) {
       writes.push(fbSet_(FB_CATALOG + '/' + id, { hash: { stringValue: hashes[id] }, json: { stringValue: json } }));
     }
   });
+  const ears = packEars_(old.ears);
+  if (ears.write) writes.push(ears.write);
+  if (ears.problem) checked.problems.unshift([EAR_SHEET, ears.problem]);
   const now = new Date();
-  writes.push(fbSet_(FB_CATALOG + '/meta', {
+  const meta = {
     packs: { stringValue: JSON.stringify(hashes) },
     count: { integerValue: String(items.length) },
     syncedAt: { timestampValue: now.toISOString() }
-  }));
+  };
+  if (ears.hash) meta.ears = { stringValue: ears.hash };
+  writes.push(fbSet_(FB_CATALOG + '/meta', meta));
   // 同一次送出，App 不會讀到只更新一半的資料
   fbCall_('post', ':commit', { writes: writes });
   disableRemovedDevices_();
-  return { count: items.length, added: added, changed: changed, deleted: deleted, problems: checked.problems };
+  return { count: items.length, added: added, changed: changed, deleted: deleted, ears: ears.count, problems: checked.problems };
+}
+
+/**
+ * 常用耳邊清單，照工作表的順序整份存成一份文件。
+ * 工作表有問題時保留 Firebase 上一次的清單並回報原因，不影響商品同步。
+ */
+function packEars_(oldHash) {
+  let list;
+  try {
+    list = earList_();
+  } catch (err) {
+    return { hash: oldHash, count: null, problem: String(err && err.message || err) + '，沒有同步' };
+  }
+  const json = JSON.stringify(list);
+  const hash = sha256Hex_(json).slice(0, 16);
+  return {
+    hash: hash, count: list.length,
+    write: hash === oldHash ? null : fbSet_(FB_CATALOG + '/ears', { hash: { stringValue: hash }, json: { stringValue: json } })
+  };
 }
 
 /** 整理成要送出的商品。有問題的商品只送 SKU 和原因，App 會擋下來，不讓店員印出錯的價格。 */
@@ -171,15 +195,19 @@ function packId_(i) {
 }
 
 function readCatalog_() {
-  const names = ['meta'];
+  const names = ['meta', 'ears'];
   for (let i = 0; i < FB_PACKS; i++) names.push(packId_(i));
   const res = fbCall_('post', ':batchGet', {
     documents: names.map(function (n) { return fbName_(FB_CATALOG + '/' + n); })
   });
-  const out = { hashes: {}, packs: [] };
+  const out = { hashes: {}, packs: [], ears: '' };
   res.forEach(function (r) {
     if (!r.found || /\/meta$/.test(r.found.name)) return;
     const f = r.found.fields;
+    if (/\/ears$/.test(r.found.name)) {
+      out.ears = f.hash.stringValue;
+      return;
+    }
     out.hashes[r.found.name.split('/').pop()] = f.hash.stringValue;
     out.packs.push({ items: JSON.parse(f.json.stringValue) });
   });
@@ -194,7 +222,7 @@ function syncSheet_() {
   if (sh) return sh;
   sh = ss.insertSheet(FB_SYNC_SHEET);
   sh.getRange(1, 1, 8, 3).setValues([
-    ['立即同步', false, '改完商品或價格後勾選，完成後會自動取消勾選'],
+    ['立即同步', false, '改完商品、價格或常用耳邊後勾選，完成後會自動取消勾選'],
     ['允許這次大量刪除', false, '只有同步因為商品少太多而停止、而且確定要刪除時才勾選'],
     ['結果', '', ''],
     ['完成時間', '', ''],
@@ -217,7 +245,8 @@ function reportSync_(result, r) {
     return;
   }
   sh.getRange(3, 2, 4, 1).setValues([[result], [time], [r.count],
-    ['新增 ' + r.added + '、修改 ' + r.changed + '、刪除 ' + r.deleted]]);
+    ['新增 ' + r.added + '、修改 ' + r.changed + '、刪除 ' + r.deleted +
+      (r.ears == null ? '' : '；常用耳邊共 ' + r.ears + ' 項')]]);
   const last = sh.getLastRow();
   if (last > 8) sh.getRange(9, 1, last - 8, 2).clearContent();
   if (r.problems.length) sh.getRange(9, 1, r.problems.length, 2).setValues(r.problems);

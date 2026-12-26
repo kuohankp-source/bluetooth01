@@ -1423,7 +1423,7 @@
       };
       Reprice.init({ ...batchApp, setTab: setRepriceTab });
       SkuList.init({ ...batchApp, isActivated, onFound: renderDbStatus });
-      EarList.init(batchApp);
+      EarList.init({ ...batchApp, formatSyncTime });
       switchTab(loadTab());
       // Redraw once the web font has loaded so the preview and printed label use the same glyphs
       Stickers.fontsReady().then(() => { renderLabelPreview(); renderShelfPreview(); });

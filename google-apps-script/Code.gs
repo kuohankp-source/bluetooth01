@@ -202,7 +202,7 @@ function lookup_(q) {
 
 function earList_() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EAR_SHEET);
-  if (!sh) return [];
+  if (!sh) throw new Error('找不到「' + EAR_SHEET + '」工作表');
   const values = sh.getDataRange().getDisplayValues();
   const header = values[0].map(norm_);
   const cols = {};
