@@ -14,11 +14,20 @@ const FB_CATALOG = 'label_catalog';   // 商品：meta 和 p00～p15，每份裝
 const FB_DEVICES = 'label_devices';   // 可以讀取的裝置
 const FB_PACKS = 16;
 const FB_SYNC_SHEET = '同步狀態';
+const APP_SETTINGS_SHEET = 'App設定';
 const FB_SYNC_HOUR = 5;               // 每天清晨幾點自動同步（台灣時間）
 const FB_MAX_DELETE_RATIO = 0.05;     // 一次少掉超過這個比例就停下來，等人確認
 const FB_DB = '(default)';
 const FB_API = 'https://firestore.googleapis.com/v1/';
 const FB_SIGN_UP = 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=';
+
+// 店員看不到、由後台控制的 App 設定。每一項的第一個選項是預設值，要和 index.html 的 DEFAULT_SETTINGS 一致。
+const APP_SETTINGS = [
+  { key: 'comma', name: '千分位逗號', options: [['關', false], ['開', true]], note: '開：$1,280　關：$1280。標價、商品上架、改價、常用耳邊都會套用' },
+  { key: 'density', name: '列印濃度', options: [['深', 3], ['標準', 2], ['淡', 1]], note: '所有貼紙都會套用' },
+  { key: 'fontScale', name: '標價字體大小', options: [['最大', 1], ['適中', 0.85]], note: '只影響「標價列印」分頁' },
+  { key: 'flip', name: '貼紙旋轉180度', options: [['關', false], ['開', true]], note: '所有貼紙都會套用。貼紙印出來上下顛倒時才需要開' }
+];
 
 // ---- 選單與設定 ----
 
@@ -31,6 +40,7 @@ function onOpen() {
 /** 可以重複執行。觸發器會以執行者的身分運作，所以請用部署網頁應用程式的同一個帳號。 */
 function setupLabelApp() {
   syncSheet_();
+  appSettingsSheet_();
   labelDeviceSheet_();
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (['dailyFirebaseSync', 'onLabelSheetEdit'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
@@ -124,10 +134,13 @@ function pushProducts_(allowDeletes) {
   const ears = packEars_(old.ears);
   if (ears.write) writes.push(ears.write);
   if (ears.problem) checked.problems.unshift([EAR_SHEET, ears.problem]);
+  const app = readAppSettings_();
+  checked.problems = app.problems.concat(checked.problems);
   const now = new Date();
   const meta = {
     packs: { stringValue: JSON.stringify(hashes) },
     count: { integerValue: String(items.length) },
+    settings: { stringValue: JSON.stringify(app.settings) },
     syncedAt: { timestampValue: now.toISOString() }
   };
   if (ears.hash) meta.ears = { stringValue: ears.hash };
@@ -136,6 +149,37 @@ function pushProducts_(allowDeletes) {
   fbCall_('post', ':commit', { writes: writes });
   disableRemovedDevices_();
   return { count: items.length, added: added, changed: changed, deleted: deleted, ears: ears.count, problems: checked.problems };
+}
+
+/** 「App設定」工作表；沒有時自動建立並填入預設值。 */
+function appSettingsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(APP_SETTINGS_SHEET);
+  if (sh) return sh;
+  sh = ss.insertSheet(APP_SETTINGS_SHEET, ss.getSheets().length);
+  const rows = APP_SETTINGS.map(function (s) { return [s.name, s.options[0][0], s.note]; });
+  sh.getRange(1, 1, rows.length + 1, 3).setValues([['設定', '目前的值', '說明']].concat(rows));
+  APP_SETTINGS.forEach(function (s, i) {
+    sh.getRange(i + 2, 2).setDataValidation(SpreadsheetApp.newDataValidation()
+      .requireValueInList(s.options.map(function (o) { return o[0]; }), true).setAllowInvalid(false).build());
+  });
+  sh.getRange(rows.length + 3, 1).setValue('改完後，到「' + FB_SYNC_SHEET + '」勾選「立即同步」（不勾的話，隔天清晨自動更新）。各裝置重新打開 App 就會套用。');
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(1, 150);
+  sh.setColumnWidth(3, 480);
+  return sh;
+}
+
+/** 填錯或刪掉的項目用預設值並回報原因，不影響商品同步。 */
+function readAppSettings_() {
+  const values = {}, settings = {}, problems = [];
+  appSettingsSheet_().getDataRange().getDisplayValues().forEach(function (v) { values[v[0].trim()] = String(v[1]).trim(); });
+  APP_SETTINGS.forEach(function (s) {
+    const hit = s.options.filter(function (o) { return o[0] === values[s.name]; })[0];
+    settings[s.key] = (hit || s.options[0])[1];
+    if (!hit) problems.push([APP_SETTINGS_SHEET, '「' + s.name + '」要填' + s.options.map(function (o) { return o[0]; }).join('、') + '其中一個，先用「' + s.options[0][0] + '」']);
+  });
+  return { settings: settings, problems: problems };
 }
 
 /**

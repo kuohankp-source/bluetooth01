@@ -191,10 +191,14 @@ const Batch = (() => {
         row.append(node('span', 'w-5 text-slate-600', String(i + 1)), node('span', 'flex-1 min-w-0 break-words', opts.title(entry)), node('span', `shrink-0 ${color}`, text));
         list.append(row);
       });
+      const feed = node('button', `${SECONDARY} disabled:opacity-50`, '剛重裝過紙，先走紙');
+      feed.type = 'button';
+      feed.dataset.feed = ''; // handled in index.html, like every 走紙 button
       openSheet(
         heading(unsure ? `停在第 ${at} 張，共 ${job.queue.length} 張` : `還有 ${job.queue.length - job.pos} 張沒印`,
           `${job.problem && unsure ? `${job.problem}。` : ''}前面印好的不用重印`, '!', '#b45309'),
         list,
+        app.isConnected() && feed,
         button(PRIMARY, app.isConnected() ? `${unsure ? '處理好了，' : ''}從第 ${at} 張接著印` : `連線標籤機，從第 ${at} 張接著印`, resume),
         unsure && button(SECONDARY, `第 ${at} 張其實有印好，跳過它`, skip),
         button('w-full py-3 font-bold text-sm text-slate-700', '先停在這裡，晚點再印', later)

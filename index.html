@@ -89,51 +89,13 @@
     <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
       <div class="flex items-center justify-between mb-2.5">
         <span class="text-xs font-semibold text-slate-500 tracking-wide">貼紙即時預覽（12 × 30 mm）</span>
-        <div class="flex items-center gap-1.5">
-          <button id="feedBtn" type="button"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 active:scale-95 transition">
-            <i data-lucide="arrow-up-from-line" class="w-3.5 h-3.5"></i>
-            <span>走紙</span>
-          </button>
-          <button id="settingsToggleBtn" type="button"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 active:scale-95 transition">
-            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-            <span>設定</span>
-          </button>
-        </div>
+        <button type="button" data-feed class="shrink-0 px-4 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap disabled:opacity-50 active:scale-[0.99] transition h-11">走紙</button>
       </div>
 
       <!-- Label Canvas Container -->
       <div class="sticker-surface rounded-xl border border-dashed border-slate-300 py-5 px-4 flex items-center justify-center">
         <div class="bg-white rounded-lg shadow-md border border-slate-200 p-1.5 w-full max-w-[300px]">
           <canvas id="labelCanvas" width="240" height="96" class="w-full h-auto block rounded"></canvas>
-        </div>
-      </div>
-
-      <!-- Collapsible Settings -->
-      <div id="settingsPanel" class="hidden mt-3.5 pt-3.5 border-t border-slate-100 grid grid-cols-2 gap-2.5 text-xs">
-        <label class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 cursor-pointer">
-          <span class="font-medium text-slate-700">千分位逗號</span>
-          <input id="commaToggle" type="checkbox" class="w-4 h-4 accent-blue-600 rounded" />
-        </label>
-        <label class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 cursor-pointer">
-          <span class="font-medium text-slate-700">旋轉 180°</span>
-          <input id="flipToggle" type="checkbox" class="w-4 h-4 accent-blue-600 rounded" />
-        </label>
-        <div class="bg-slate-50 rounded-xl px-3 py-2 flex items-center justify-between">
-          <span class="font-medium text-slate-700">列印濃度</span>
-          <select id="densitySelect" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800">
-            <option value="1">淡 (1)</option>
-            <option value="2">標準 (2)</option>
-            <option value="3" selected>深 (3)</option>
-          </select>
-        </div>
-        <div class="bg-slate-50 rounded-xl px-3 py-2 flex items-center justify-between">
-          <span class="font-medium text-slate-700">字體大小</span>
-          <select id="fontScaleSelect" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800">
-            <option value="0.85">適中</option>
-            <option value="1" selected>最大</option>
-          </select>
         </div>
       </div>
     </section>
@@ -269,6 +231,10 @@
 
       <!-- Both shelf stickers: preview and print -->
       <section id="shelfPrintCard" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm font-bold">貼紙預覽</span>
+          <button type="button" data-feed class="shrink-0 px-4 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap disabled:opacity-50 active:scale-[0.99] transition h-11">走紙</button>
+        </div>
         <label class="flex items-center gap-3">
           <span class="w-[212px] shrink-0 border border-slate-300 rounded-lg overflow-hidden"><canvas id="shelfCanvas" width="240" height="96" class="w-full h-auto block"></canvas></span>
           <span class="flex-1 text-sm font-bold">標價</span>
@@ -326,8 +292,11 @@
           <div id="listRows"></div>
         </section>
         <div class="sticky bottom-0 -mx-3 -mb-6 mt-3.5 p-3 bg-slate-100 border-t border-slate-200">
-          <button id="listPrintBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm disabled:opacity-50 active:scale-[0.99] transition"></button>
-          <button id="listClearBtn" type="button" class="w-full py-3 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition"></button>
+          <div class="flex gap-2">
+            <button type="button" data-feed class="shrink-0 px-4 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap disabled:opacity-50 active:scale-[0.99] transition">走紙</button>
+            <button id="listPrintBtn" type="button" class="flex-1 min-w-0 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm disabled:opacity-50 active:scale-[0.99] transition"></button>
+            <button id="listClearBtn" type="button" class="flex-1 min-w-0 py-3 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition"></button>
+          </div>
         </div>
       </div>
     </div>
@@ -346,7 +315,10 @@
         <div id="earRows"></div>
       </section>
       <div id="earBar" class="hidden sticky bottom-0 -mx-3 -mb-6 mt-3.5 p-3 bg-slate-100 border-t border-slate-200">
-        <button id="earPrintBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm active:scale-[0.99] transition disabled:bg-slate-300 disabled:text-slate-700"></button>
+        <div class="flex gap-2">
+          <button type="button" data-feed class="shrink-0 px-4 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap disabled:opacity-50 active:scale-[0.99] transition">走紙</button>
+          <button id="earPrintBtn" type="button" class="flex-1 min-w-0 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm active:scale-[0.99] transition disabled:bg-slate-300 disabled:text-slate-700"></button>
+        </div>
       </div>
     </div>
 
@@ -354,8 +326,11 @@
     <div id="tabReprice" class="hidden flex flex-col gap-3.5">
       <div id="repriceCards" class="flex flex-col gap-3.5"></div>
       <div id="repriceBar" class="hidden sticky bottom-0 -mx-3 -mb-6 p-3 bg-slate-100 border-t border-slate-200">
-        <button id="repricePrintBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm active:scale-[0.99] transition"></button>
-        <button id="repriceRestBtn" type="button" class="w-full py-3.5 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition"></button>
+        <div class="flex gap-2">
+          <button type="button" data-feed class="shrink-0 px-4 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap disabled:opacity-50 active:scale-[0.99] transition">走紙</button>
+          <button id="repricePrintBtn" type="button" class="flex-1 min-w-0 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base shadow-sm active:scale-[0.99] transition"></button>
+          <button id="repriceRestBtn" type="button" class="flex-1 min-w-0 py-3.5 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition"></button>
+        </div>
       </div>
     </div>
   </div>
@@ -380,7 +355,10 @@
         <div><dt class="text-xs text-slate-500">價格</dt><dd id="donePrice" class="text-sm font-bold"></dd></div>
       </dl>
       <button id="nextBtn" type="button" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base active:scale-[0.99] transition">印下一個</button>
-      <button id="reprintBtn" type="button" class="w-full py-3 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition">沒印好，重印</button>
+      <div class="flex gap-2">
+        <button id="reprintBtn" type="button" class="flex-1 py-3 rounded-xl bg-white border border-slate-300 font-bold text-base active:scale-[0.99] transition">沒印好，重印</button>
+        <button type="button" data-feed class="shrink-0 px-4 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap disabled:opacity-50 active:scale-[0.99] transition min-h-[50px]">走紙</button>
+      </div>
       <div id="reprintOptions" class="hidden grid gap-2"></div>
     </div>
   </div>
@@ -425,13 +403,14 @@
     const PRINTHEAD_WIDTH_PX = 96;  // 12mm * 8 = 96px (12 bytes per row)
     const LABEL_LENGTH_PX = 240;    // 30mm * 8 = 240px
 
+    // Clerks cannot change these. Hank sets them in the App設定 sheet, which is synced with the products (applySettings);
+    // a device that has not received them, or received something else, prints with these.
+    const DEFAULT_SETTINGS = { useComma: false, flip180: false, density: 3, fontScale: 1 };
+
     const state = {
       price: '1280',
       copies: 1,
-      useComma: false,
-      flip180: false,
-      density: 3,
-      fontScale: 1,
+      ...DEFAULT_SETTINGS,
       isPrinting: false,
       history: [],
       device: null,
@@ -452,13 +431,6 @@
       bleWarning: document.getElementById('bleWarning'),
       bleWarningMsg: document.getElementById('bleWarningMsg'),
       labelCanvas: document.getElementById('labelCanvas'),
-      feedBtn: document.getElementById('feedBtn'),
-      settingsToggleBtn: document.getElementById('settingsToggleBtn'),
-      settingsPanel: document.getElementById('settingsPanel'),
-      commaToggle: document.getElementById('commaToggle'),
-      flipToggle: document.getElementById('flipToggle'),
-      densitySelect: document.getElementById('densitySelect'),
-      fontScaleSelect: document.getElementById('fontScaleSelect'),
       priceInput: document.getElementById('priceInput'),
       clearBtn: document.getElementById('clearBtn'),
       minusCopyBtn: document.getElementById('minusCopyBtn'),
@@ -489,27 +461,26 @@
       try {
         const saved = JSON.parse(localStorage.getItem('p15_price_app_v1') || '{}');
         if (Array.isArray(saved.history)) state.history = saved.history;
-        // useComma intentionally not restored: every launch starts with thousands separators off
-        if (typeof saved.flip180 === 'boolean') state.flip180 = saved.flip180;
-        if (saved.density) state.density = Number(saved.density);
-        if (saved.fontScale) state.fontScale = Number(saved.fontScale);
       } catch (e) {}
-      el.commaToggle.checked = state.useComma;
-      el.flipToggle.checked = state.flip180;
-      el.densitySelect.value = String(state.density);
-      el.fontScaleSelect.value = String(state.fontScale);
     }
 
     function saveState() {
       try {
-        localStorage.setItem('p15_price_app_v1', JSON.stringify({
-          history: state.history,
-          useComma: state.useComma,
-          flip180: state.flip180,
-          density: state.density,
-          fontScale: state.fontScale
-        }));
+        localStorage.setItem('p15_price_app_v1', JSON.stringify({ history: state.history }));
       } catch (e) {}
+    }
+
+    // s: the App設定 sheet as sent by Firebase.gs, or null
+    function applySettings(s) {
+      const { comma, flip, density, fontScale } = s || {};
+      Object.assign(state, DEFAULT_SETTINGS);
+      if (typeof comma === 'boolean') state.useComma = comma;
+      if (typeof flip === 'boolean') state.flip180 = flip;
+      if ([1, 2, 3].includes(density)) state.density = density;
+      if ([0.85, 1].includes(fontScale)) state.fontScale = fontScale;
+      renderLabelPreview();
+      renderShelfPreview();
+      renderHistory();
     }
 
     const formatPriceText = raw => Stickers.formatPrice(raw, state.useComma);
@@ -716,6 +687,12 @@
       }
     }
 
+    // Printer commands (L11 protocol)
+    const WAKE_UP = new Uint8Array(15);
+    const ENABLE = [0x10, 0xFF, 0xF1, 0x02];
+    const FEED_TO_GAP = [0x1D, 0x0C];
+    const STOP = [0x10, 0xFF, 0xF1, 0x45];
+
     const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     async function sendBytes(bytes) {
@@ -754,16 +731,33 @@
       });
     }
 
+    // Advances to the next gap between stickers. After new paper is loaded the print head can be in the middle of
+    // a sticker; this is a print job without the picture, so the paper ends where it would after any printed one.
+    let feeding = null;
     async function feedPaper() {
+      if (state.isPrinting) return;
       if (!state.txChar) {
-        showToast('請先連線 P15 藍牙印表機');
+        showToast('請先點右上角「連線 P15」配對印表機');
         return;
       }
+      state.isPrinting = true;
+      state.printFault = '';
+      updatePrintButtons();
+      let done;
+      feeding = new Promise(resolve => { done = resolve; });
+      showToast('走紙中…');
       try {
-        await sendBytes(new Uint8Array([0x1D, 0x0C]));
-        showToast('已送出走紙定位指令');
+        const ackPromise = waitForPrintAck(4500);
+        await sendBytes(new Uint8Array([...WAKE_UP, ...ENABLE, ...FEED_TO_GAP, ...STOP]));
+        await ackPromise;
+        showToast(state.printFault || '走紙指令已送出，可以列印了');
       } catch (e) {
-        showToast('走紙失敗：' + e.message);
+        showToast('走紙失敗：' + (e.message || '請重試'));
+      } finally {
+        state.isPrinting = false;
+        feeding = null;
+        done();
+        updatePrintButtons();
       }
     }
 
@@ -880,6 +874,7 @@
     // Send bitmaps to the printer one by one. Returns null when nothing was started, otherwise
     // { sent, problem }: how many went out and, if the job stopped early, why.
     async function printBitmaps(bitmaps, btnLabel) {
+      await feeding;
       if (state.isPrinting) return null;
       if (!state.txChar) {
         showToast('請先點右上角「連線 P15」配對印表機');
@@ -897,12 +892,12 @@
           if (btnLabel) btnLabel.textContent = `列印中 (${sent + 1} / ${bitmaps.length})...`;
           const parts = [
             [0x1F, 0x70, 0x02, state.density],  // density
-            new Uint8Array(15),                 // wake up
-            [0x10, 0xFF, 0xF1, 0x02],           // enable
+            WAKE_UP,
+            ENABLE,
             [0x1D, 0x76, 0x30, 0x00, bytesPerRow & 0xFF, bytesPerRow >> 8, height & 0xFF, height >> 8],
             data,
-            [0x1D, 0x0C],                       // feed to the gap
-            [0x10, 0xFF, 0xF1, 0x45]            // stop
+            FEED_TO_GAP,
+            STOP
           ];
           const job = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
           let pos = 0;
@@ -929,44 +924,16 @@
 
     function updatePrintButtons() {
       el.printBtn.disabled = state.isPrinting;
+      document.querySelectorAll('[data-feed]').forEach(b => { b.disabled = state.isPrinting; });
       updateCopiesUI();
       updateShelfCopiesUI();
     }
 
     // Event bindings
     el.connectBtn.addEventListener('click', connectPrinter);
-    el.feedBtn.addEventListener('click', feedPaper);
+    // Every 走紙 button, also those batch.js adds later
+    document.addEventListener('click', e => { if (e.target.closest('[data-feed]')) feedPaper(); });
     el.printBtn.addEventListener('click', printStickers);
-
-    el.settingsToggleBtn.addEventListener('click', () => {
-      el.settingsPanel.classList.toggle('hidden');
-    });
-
-    el.commaToggle.addEventListener('change', () => {
-      state.useComma = el.commaToggle.checked;
-      saveState();
-      renderLabelPreview();
-      renderShelfPreview();
-      renderHistory();
-    });
-
-    el.flipToggle.addEventListener('change', () => {
-      state.flip180 = el.flipToggle.checked;
-      saveState();
-      renderLabelPreview();
-      renderShelfPreview();
-    });
-
-    el.densitySelect.addEventListener('change', () => {
-      state.density = Number(el.densitySelect.value);
-      saveState();
-    });
-
-    el.fontScaleSelect.addEventListener('change', () => {
-      state.fontScale = Number(el.fontScaleSelect.value);
-      saveState();
-      renderLabelPreview();
-    });
 
     el.priceInput.addEventListener('input', () => {
       const cleaned = el.priceInput.value.replace(/[^\d]/g, '').slice(0, 7);
@@ -1350,6 +1317,7 @@
       // Another tab (e.g. 店面知識系統) may register or revoke the device meanwhile
       window.addEventListener('storage', e => { if (e.key === Backend.TOKEN_KEY || e.key === Backend.OWN_TOKEN_KEY) { renderDbStatus(); renderLogPending(); } });
       PrintLog.start(renderLogPending);
+      Products.onSettings(applySettings);
       Products.start();
       el.deviceWarning.addEventListener('submit', activateDevice);
 
