@@ -48,19 +48,22 @@ const Products = (() => {
 
   // ---- State ----
   let session = null; // { owner, projectId, apiKey, idToken, refreshToken, expiresAt }
-  let catalog = null; // { owner, syncedAt, packs: { p00: { hash, items } }, ears: { hash, items } }
+  let catalog = null; // { owner, syncedAt, packs: { p00: { hash, items } }, ears: { hash, items }, settings }
   let ready = null;
+  let settingsChanged = () => {}; // set with onSettings()
   let signedInAt = 0;
 
   function loadSaved() {
     ready = ready || (async () => {
       try { [session, catalog] = await Promise.all([load('session'), load('catalog')]); } catch (e) {}
+      if (catalog && catalog.owner === Backend.deviceToken()) settingsChanged(catalog.settings);
     })();
     return ready;
   }
   async function forget() {
     session = catalog = null;
     signedInAt = 0;
+    settingsChanged(null);
     await Promise.all([save('session', null), save('catalog', null)]);
   }
 
@@ -117,7 +120,8 @@ const Products = (() => {
       ...Object.entries(hashes).map(async ([id, hash]) => { packs[id] = await read(id, hash, have[id]); })
     ]);
     const changed = !catalog || Object.keys(hashes).some(id => packs[id] !== have[id]) || catalog.syncedAt !== meta.syncedAt.timestampValue;
-    catalog = { owner: session.owner, syncedAt: meta.syncedAt.timestampValue, packs, ears };
+    catalog = { owner: session.owner, syncedAt: meta.syncedAt.timestampValue, packs, ears, settings: meta.settings ? JSON.parse(meta.settings.stringValue) : null };
+    settingsChanged(catalog.settings);
     if (changed) await save('catalog', catalog);
   }
 
@@ -242,10 +246,15 @@ const Products = (() => {
     }
   }
 
+  /** fn gets the App設定 sheet { comma, flip, density, fontScale }, or null without one: the saved copy first, then after every refresh. */
+  function onSettings(fn) {
+    settingsChanged = fn;
+  }
+
   // Sign in and download ahead of the first lookup
   function start() {
     if (enabled() && Backend.deviceToken()) refresh().catch(() => {});
   }
 
-  return { enabled, find, findMany, ears, start };
+  return { enabled, find, findMany, ears, onSettings, start };
 })();

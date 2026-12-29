@@ -12,7 +12,7 @@ App：① Firebase ──3 秒沒回應──▶ ② 試算表（Code.gs）─�
 
 | Firestore 路徑 | 內容 |
 | :--- | :--- |
-| `label_catalog/meta` | 各包和常用耳邊的雜湊、商品筆數、同步時間 |
+| `label_catalog/meta` | 各包和常用耳邊的雜湊、商品筆數、同步時間、「App設定」的內容 |
 | `label_catalog/p00`～`p15` | 商品，依 SKU 分成 16 包，每包是一段 JSON |
 | `label_catalog/ears` | 常用耳邊清單，照工作表順序的一段 JSON。沿用 `label_catalog` 的權限規則，不用另外加 |
 | `label_devices/{uid}` | 可以讀取的裝置：`active`、店、名稱、`owner`（裝置 token 的 SHA-256）。`uid` 是該裝置的 Firebase 匿名帳號 |
