@@ -293,7 +293,7 @@ const Batch = (() => {
       saveJob();
     }
 
-    return { start, revise, close, hasJob: () => !!job, isRunning: () => running, offerResume: () => { if (job && !running) showStop(); } };
+    return { start, revise, close, sticker, hasJob: () => !!job, isRunning: () => running, offerResume: () => { if (job && !running) showStop(); } };
   }
 
   return { create, node, button, stepper, save, openSheet, heading, PRIMARY, SECONDARY };
