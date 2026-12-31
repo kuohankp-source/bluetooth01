@@ -1,5 +1,5 @@
 // 改價 tab: tick the repriced items that are on this store's display shelf and print all their new
-// price stickers in one go. The list comes from the 改價清單 sheet (PriceList.gs); what each store did
+// price stickers in one go, after a preview. The list comes from the 改價清單 sheet (PriceList.gs); what each store did
 // goes back to the same sheet. Results the sheet has not confirmed are kept on this device. Printing: batch.js.
 const Reprice = (() => {
   const JOB_KEY = 'p15_reprice_job_v1';
@@ -214,8 +214,64 @@ const Reprice = (() => {
 
   // ---- Printing ----
 
-  function start() {
-    batch.start(view().filter(it => picks.has(it.key)).flatMap(it => Array(picks.get(it.key)).fill(it)));
+  const title = it => `${fullName(it) || it.sku}${Stickers.isRainwear(it) && it.size ? ` ${it.size}` : ''}`;
+  const picked = () => view().filter(it => picks.has(it.key));
+  const pickedText = list => JSON.stringify(list.map(it => [it.key, picks.get(it.key)]));
+
+  // One sticker picture per item, however many copies: nothing is printed until the clerk confirms
+  function preview() {
+    if (batch.hasJob()) {
+      batch.offerResume();
+      return;
+    }
+    const list = picked();
+    if (!list.length) return;
+    const total = list.reduce((n, it) => n + picks.get(it.key), 0);
+    const rows = node('div', 'border border-slate-200 rounded-xl overflow-y-auto');
+    list.forEach((it, i) => {
+      const row = node('div', `flex flex-col gap-2 px-3 py-3 ${i ? 'border-t border-slate-200' : ''}`);
+      const head = node('div', 'flex items-baseline justify-between gap-2');
+      head.append(node('span', 'min-w-0 text-base font-bold break-words', title(it)), node('span', 'shrink-0 text-xs text-slate-600', it.sku));
+      const picture = batch.sticker(it);
+      picture.classList.add('flex-1', 'min-w-0', 'max-w-60');
+      const count = node('div', 'shrink-0 ml-auto text-right whitespace-nowrap');
+      count.append(node('div', 'text-xl font-extrabold', `${picks.get(it.key)} 張`));
+      if (it.old) count.append(node('div', 'text-xs text-slate-600', `原價 ${money(it.old)}`));
+      const body = node('div', 'flex items-center gap-3');
+      body.append(picture, count);
+      row.append(head, body);
+      rows.append(row);
+    });
+    const shown = pickedText(list);
+    openSheet(
+      heading(`要印 ${total} 張，請先核對`, '還沒開始印'),
+      rows,
+      button(PRIMARY, app.isConnected() ? `開始列印 ${total} 張` : `連線標籤機，開始列印 ${total} 張`, () => confirm(shown)),
+      button(SECONDARY, '回去修改', batch.close)
+    );
+  }
+
+  let connecting = false;
+  async function confirm(shown) {
+    if (connecting) return;
+    if (!app.isConnected()) {
+      connecting = true;
+      try {
+        await app.connect();
+      } finally {
+        connecting = false;
+      }
+      if (!app.isConnected()) return;
+    }
+    // The list is refreshed in the background: never print something other than what was just checked
+    const list = picked();
+    if (pickedText(list) !== shown) {
+      app.toast('改價清單剛更新，請再核對一次', 4000);
+      if (list.length) preview();
+      else batch.close();
+      return;
+    }
+    batch.start(list.flatMap(it => Array(picks.get(it.key)).fill(it)));
   }
 
   // One more sticker of this item is out: tell the store manager
@@ -243,7 +299,7 @@ const Reprice = (() => {
       key: JOB_KEY,
       app,
       draw: (canvas, it) => Stickers.drawShelf(canvas, it, app.stickerOptions()),
-      title: it => `${fullName(it) || it.sku}${Stickers.isRainwear(it) && it.size ? ` ${it.size}` : ''} ${money(it.price)}`,
+      title: it => `${title(it)} ${money(it.price)}`,
       group: it => it.key,
       record: list => ({
         kind: 'reprice', price: Number(list[0].price), sku: list[0].sku, name: list[0].name, color: list[0].color,
@@ -256,7 +312,7 @@ const Reprice = (() => {
       onIdle: flush,
       onClose: render
     });
-    $('repricePrintBtn').addEventListener('click', start);
+    $('repricePrintBtn').addEventListener('click', preview);
     $('repriceRestBtn').addEventListener('click', askRest);
     render();
     load();
