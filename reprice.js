@@ -243,10 +243,17 @@ const Reprice = (() => {
       rows.append(row);
     });
     const shown = pickedText(list);
+    const feed = node('button', 'shrink-0 px-4 rounded-xl bg-white border border-slate-300 text-sm font-bold whitespace-nowrap disabled:opacity-50 active:scale-[0.99] transition', '走紙');
+    feed.type = 'button';
+    feed.dataset.feed = ''; // handled in index.html, like every 走紙 button
+    const print = button(PRIMARY, app.isConnected() ? `開始列印 ${total} 張` : `連線標籤機，開始列印 ${total} 張`, () => confirm(shown));
+    print.classList.add('flex-1', 'min-w-0');
+    const actions = node('div', 'flex gap-2');
+    actions.append(feed, print);
     openSheet(
       heading(`要印 ${total} 張，請先核對`, '還沒開始印'),
       rows,
-      button(PRIMARY, app.isConnected() ? `開始列印 ${total} 張` : `連線標籤機，開始列印 ${total} 張`, () => confirm(shown)),
+      actions,
       button(SECONDARY, '回去修改', batch.close)
     );
   }
